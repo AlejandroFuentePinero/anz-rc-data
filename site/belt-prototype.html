@@ -1,0 +1,222 @@
+<!doctype html>
+<!-- PROTOTYPE (issue 18), throwaway: five forms of the Belt page, switched with ?variant=A..E and the bar at the bottom.
+     Data: python3 scripts/belt_prototype.py writes data/belt-prototype.json. Lives on branch prototype/belt-18 only. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Belt (prototype)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
+<link rel="stylesheet" href="site.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  .lede { max-width: 760px; margin-bottom: 8px; color: var(--ink-2); }
+  .current { margin-bottom: 20px; font-size: 18px; font-weight: 600; }
+  .proto-bar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; background: #111; color: #fff; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 600 14px var(--font); }
+  .proto-bar button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #333; color: #fff; font-size: 16px; cursor: pointer; }
+  .proto-bar button:hover { background: #555; }
+  .proto-bar span { min-width: 220px; text-align: center; }
+  td.left, th.left { text-align: left; }
+  .rec { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .muted { color: var(--ink-muted); }
+  /* D: the grid */
+  table.grid { table-layout: fixed; min-width: 1000px; }
+  table.grid th:first-child { width: 120px; }
+  table.grid td { padding: 0; height: 40px; border-left: 0.5px solid var(--rule); font-size: 13px; }
+  table.grid td.rc { padding: 0 10px; text-align: left; white-space: nowrap; border-left: 0; font-size: 14px; }
+  table.grid td .cell { display: flex; align-items: center; justify-content: center; height: 100%; padding: 0 3px; line-height: 1.15; }
+  table.grid td .change { font-weight: 650; color: var(--ink); }
+  table.grid td.idle { color: var(--ink-muted); font-style: italic; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+  /* E: chapters */
+  .chapter { margin-bottom: 22px; }
+  .chapter h2 { font-size: 18px; font-weight: 650; margin-bottom: 4px; }
+  .chapter p { color: var(--ink-2); margin-bottom: 8px; }
+  .chapter.idle h2 { color: var(--ink-muted); }
+</style>
+</head>
+<body>
+<header class="site">
+<div class="in">
+<p class="brand"><a href="index.html">ANZ Regional Championships</a></p>
+<nav><a href="index.html">Overview</a><a href="leaderboard.html">Leaderboard</a><a href="belt-prototype.html" aria-current="page">The Belt</a><a href="stories.html">Stories</a></nav>
+</div>
+</header>
+<main>
+<h1>The Belt</h1>
+<p class="lede">Whoever beats the holder in a Match takes the Belt; a draw or a Bye does not. Anthony Lee took it by winning RC 1.
+It follows the <a href="https://www.mtgeloproject.net/stats/unofficial-world-championship">MTG Elo Project's Unofficial World Championship</a>.</p>
+<p class="current" id="current"></p>
+<div id="root"></div>
+</main>
+<div class="proto-bar"><button type="button" id="prev" aria-label="Previous variant">←</button><span id="label"></span><button type="button" id="next" aria-label="Next variant">→</button></div>
+<script src="site.js"></script>
+<script>
+const VARIANTS = { A: "Table", B: "Step plot by Match", C: "Reign bars over Cycles", D: "RC by round grid", E: "Chapters by RC" };
+const KEYS = Object.keys(VARIANTS);
+const ORDER = [...Array.from({ length: 9 }, (_, i) => `Round ${i + 1}`), "Quarterfinal", "Semifinal", "Final"];
+const SHORT = { Quarterfinal: "QF", Semifinal: "SF", Final: "F" };
+const COLOUR = { Win: "#141413", Loss: "#C6613F", Draw: "#9C9A92", "Intentional Draw": "#9C9A92" };
+let D;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const who = (slug) => el("a", { href: `player.html#${slug}`, textContent: D.names[slug] });
+const roundName = (r) => r.round + (r.reconstructed ? " (reconstructed)" : "");
+const sheet = (table) => el("div", { className: "scroll" }, table);
+const table = (heads, rows) => {
+  const t = el("table");
+  t.append(el("thead", {}, el("tr", {}, ...heads.map(([h, c]) => el("th", { textContent: h, className: c || "" })))));
+  const b = el("tbody"); rows.forEach((r) => b.append(r)); t.append(b); return t;
+};
+const row = (...cells) => el("tr", {}, ...cells.map((c) => (c instanceof Node && c.tagName === "TD" ? c : el("td", {}, c))));
+const td = (content, className = "") => el("td", { className }, content);
+
+// A: the table settled in round 2.
+function A(root) {
+  root.append(el("section", { className: "panel" }, sheet(table(
+    [["RC Cycle"], ["Round"], ["Belt holder"], ["Took it from"], ["Record as holder"]],
+    D.reigns.map((r) => row(String(r.cycle), roundName(r), who(r.holder), who(r.from), td(r.record, "rec"))),
+  ))));
+}
+
+// B: every Match the holder played, left to right, one line stepping down at each change of hands.
+function B(root) {
+  root.append(el("section", { className: "panel" }, el("div", { className: "plot" }, el("div", { id: "plot", style: "height:900px" }))));
+  const xs = [], ys = [], colours = [], texts = [], rcStarts = [];
+  let x = 0, lastCycle = 1;
+  xs.push(x); ys.push(0); colours.push(COLOUR.Win); texts.push(`RC 1 Final: ${D.names[D.reigns[0].holder]} won RC 1`);
+  const idleGaps = [];
+  let reign = 0;
+  for (const m of D.log) {
+    if (m.cycle !== lastCycle) {
+      const missed = m.cycle - lastCycle - 1;
+      if (missed) { x += 2 * missed; idleGaps.push({ x: x - missed + 1, text: missed > 1 ? `RC ${lastCycle + 1} to ${m.cycle - 1}: not entered` : `RC ${lastCycle + 1}: not entered` }); }
+      x += 1.5; rcStarts.push({ x, c: m.cycle }); lastCycle = m.cycle;
+    } else x += 1;
+    xs.push(x); ys.push(reign); colours.push(COLOUR[m.result]);
+    if (m.result === "Loss") reign++;
+    texts.push(`RC ${m.cycle} ${m.round}: ${D.names[m.holder]} ${m.result === "Win" ? "beat" : m.result === "Loss" ? "lost to" : "drew with"} ${D.names[m.opponent]} ${m.games ?? ""}`);
+  }
+  const steps = { x: [], y: [] };
+  D.log.forEach((m, i) => { steps.x.push(xs[i + 1]); steps.y.push(ys[i + 1]); if (m.result === "Loss") { steps.x.push(xs[i + 1]); steps.y.push(ys[i + 1] + 1); } });
+  drawPlot("plot", [
+    { x: [0, ...steps.x], y: [0, ...steps.y], mode: "lines", line: { color: "#BDBCB6", width: 1.5 }, hoverinfo: "skip" },
+    { x: xs, y: ys, mode: "markers", marker: { color: colours, size: 8 }, text: texts, hoverinfo: "text" },
+  ], {
+    height: 900, margin: { t: 30, r: 10, b: 40, l: 10 }, showlegend: false,
+    xaxis: { tickvals: rcStarts.map((s) => s.x), ticktext: rcStarts.map((s) => `RC ${s.c}`), range: [-1, x + 1] },
+    yaxis: { autorange: "reversed", tickvals: D.reigns.map((_, i) => i), ticktext: D.reigns.map((r) => D.names[r.holder]), showgrid: false },
+    shapes: rcStarts.map((s) => ({ type: "line", x0: s.x - 0.75, x1: s.x - 0.75, yref: "paper", y0: 0, y1: 1, line: { color: "#EFEEE9", width: 1 } })),
+    annotations: idleGaps.map((g) => ({ x: g.x, yref: "paper", y: 1.02, text: g.text, showarrow: false, font: { size: 11, color: "#5E5D59" } })),
+  }, 13);
+}
+
+// C: one bar per reign over the Cycles, so how long each held it, and where it waited, read as length.
+function C(root) {
+  root.append(el("section", { className: "panel" }, el("div", { className: "plot" }, el("div", { id: "plot", style: "height:820px" }))));
+  const at = (c, r) => c + (ORDER.indexOf(r) + 1) / 13;
+  const holders = [...new Set(D.reigns.map((r) => D.names[r.holder]))];
+  const end = D.rcs.at(-1).cycle + 1;
+  const bars = { base: [], x: [], y: [], text: [], colour: [] }, idle = { base: [], x: [], y: [], text: [] };
+  D.reigns.forEach((r, i) => {
+    const s = at(r.cycle, r.round), e = r.until ? at(r.until.cycle, r.until.round) : end;
+    bars.base.push(s); bars.x.push(Math.max(e - s, 0.06)); bars.y.push(D.names[r.holder]);
+    bars.text.push(`${D.names[r.holder]}: from RC ${r.cycle} ${r.round} ${r.until ? `to RC ${r.until.cycle} ${r.until.round}` : "(holds it)"}, ${r.record}`);
+    bars.colour.push(r.until ? "#141413" : "#C6613F");
+    r.idle.forEach((c) => { idle.base.push(c); idle.x.push(1); idle.y.push(D.names[r.holder]); idle.text.push(`${D.names[r.holder]} did not enter RC ${c}`); });
+  });
+  drawPlot("plot", [
+    { type: "bar", orientation: "h", base: bars.base, x: bars.x, y: bars.y, marker: { color: bars.colour }, text: bars.text, hoverinfo: "text", textposition: "none", width: 0.6 },
+    { type: "bar", orientation: "h", base: idle.base, x: idle.x, y: idle.y, marker: { color: "#E8E6DE", pattern: { shape: "/", fgcolor: "#BDBCB6" } }, text: idle.text, hoverinfo: "text", textposition: "none", width: 0.6 },
+  ], {
+    height: 820, barmode: "overlay", showlegend: false, margin: { t: 10, r: 10, b: 40, l: 10 },
+    xaxis: { title: { text: "RC Cycle" }, tickvals: D.rcs.map((rc) => rc.cycle + 0.5), ticktext: D.rcs.map((rc) => String(rc.cycle)), range: [1, end], showgrid: false },
+    yaxis: { autorange: "reversed", categoryorder: "array", categoryarray: holders },
+    shapes: D.rcs.slice(1).map((rc) => ({ type: "line", x0: rc.cycle, x1: rc.cycle, yref: "paper", y0: 0, y1: 1, line: { color: "#EFEEE9", width: 1 } })),
+  }, 13);
+}
+
+// D: each RC a row, each round a column: the holder's result there, and the new holder's name where it changed hands.
+function D_(root) {
+  const byKey = new Map(D.log.map((m) => [`${m.cycle}|${m.round}`, m]));
+  const holderAtStart = new Map(); // the holder going into each RC
+  let h = D.reigns[0].holder;
+  for (const rc of D.rcs) { holderAtStart.set(rc.cycle, h); for (const r of ORDER) { const m = byKey.get(`${rc.cycle}|${r}`); if (m?.result === "Loss") h = m.opponent; } }
+  const rows = D.rcs.map((rc) => {
+    const label = td(`${rc.cycle} · ${rc.format}`, "rc");
+    if (rc.cycle === 1) return row(label, el("td", { colSpan: 11, className: "idle" }, el("div", { className: "cell" }, "Before the Belt")), td(el("div", { className: "cell change" }, who(D.reigns[0].holder)), ""));
+    const played = ORDER.some((r) => byKey.has(`${rc.cycle}|${r}`));
+    if (!played) return row(label, el("td", { colSpan: 12, className: "idle" }, el("div", { className: "cell" }, `${D.names[holderAtStart.get(rc.cycle)]} did not enter; the Belt waited`)));
+    return row(label, ...ORDER.map((r) => {
+      const m = byKey.get(`${rc.cycle}|${r}`);
+      if (!m) return td("");
+      const cell = el("div", { className: "cell" });
+      if (m.result === "Loss") cell.append(el("span", { className: "change" }, who(m.opponent)));
+      else cell.append(el("span", { className: "dot", style: `background:${COLOUR[m.result]}` }));
+      const t = td(cell); t.dataset.tip = `${D.names[m.holder]} ${m.result === "Win" ? "beat" : m.result === "Loss" ? "lost to" : "drew with"} ${D.names[m.opponent]}${m.games ? ` ${m.games}` : ""}${m.reconstructed ? " (reconstructed)" : ""}`;
+      return t;
+    }));
+  });
+  const t = table([["RC"], ...ORDER.map((r) => [SHORT[r] ?? r.replace("Round ", "")])], rows);
+  t.className = "grid";
+  root.append(el("p", { className: "legend" }, el("span", { style: "--swatch:#141413", textContent: "Holder won" }), el("span", { style: "--swatch:#9C9A92", textContent: "Draw" }), el("span", { textContent: "A name: took it there" })));
+  root.append(el("section", { className: "panel" }, sheet(t)));
+}
+
+// E: a short section per RC, who brought the Belt and who left with it, then that RC's changes of hands.
+function E(root) {
+  let h = D.reigns[0].holder;
+  for (const rc of D.rcs) {
+    const changes = D.reigns.filter((r) => r.cycle === rc.cycle);
+    const sec = el("section", { className: "chapter" });
+    const head = `RC ${rc.cycle}, ${rc.city} ${rc.date.slice(0, 4)}, ${rc.format}`;
+    if (!changes.length && rc.cycle > 1) {
+      sec.className = "chapter idle";
+      sec.append(el("h2", { textContent: head }), el("p", {}, who(h), " did not enter. The Belt waited."));
+    } else {
+      const left = changes.at(-1).holder;
+      const p = el("p");
+      if (rc.cycle === 1) p.append(who(left), " won RC 1 and took the first Belt.");
+      else p.append(who(h), ` brought it; it changed hands ${changes.length} time${changes.length > 1 ? "s" : ""}; `, who(left), " left with it.");
+      sec.append(el("h2", { textContent: head }), p);
+      if (rc.cycle > 1) sec.append(sheet(table([["Round"], ["Belt holder"], ["Took it from"], ["Record as holder"]],
+        changes.map((r) => row(roundName(r), who(r.holder), who(r.from), td(r.record, "rec"))))));
+      h = left;
+    }
+    root.append(sec);
+  }
+}
+
+const RENDER = { A, B, C, D: D_, E };
+function show(key) {
+  const root = document.getElementById("root");
+  root.replaceChildren();
+  RENDER[key](root);
+  document.getElementById("label").textContent = `${key} (${VARIANTS[key]})`;
+}
+function go(step) {
+  const params = new URLSearchParams(location.search);
+  const i = KEYS.indexOf(params.get("variant") ?? "A");
+  params.set("variant", KEYS[(i + step + KEYS.length) % KEYS.length]);
+  history.replaceState(null, "", `?${params}`);
+  show(params.get("variant"));
+}
+document.getElementById("prev").onclick = () => go(-1);
+document.getElementById("next").onclick = () => go(1);
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") go(-1); else if (e.key === "ArrowRight") go(1);
+});
+fetch("data/belt-prototype.json").then((r) => r.json()).then((data) => {
+  D = data;
+  const now = D.reigns.at(-1);
+  document.getElementById("current").append("Held by ", who(now.holder), ` since the RC ${now.cycle} ${now.round}.`);
+  const v = new URLSearchParams(location.search).get("variant");
+  show(KEYS.includes(v) ? v : "A");
+});
+</script>
+</body>
+</html>
