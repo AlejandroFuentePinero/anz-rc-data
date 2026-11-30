@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
 <link rel="stylesheet" href="site.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <style>
   .lede { max-width: 760px; margin-bottom: 8px; color: var(--ink-2); }
   .current { margin-bottom: 20px; font-size: 18px; font-weight: 600; }
@@ -56,7 +56,7 @@ It follows the <a href="https://www.mtgeloproject.net/stats/unofficial-world-cha
 <div class="proto-bar"><button type="button" id="prev" aria-label="Previous variant">←</button><span id="label"></span><button type="button" id="next" aria-label="Next variant">→</button></div>
 <script src="site.js"></script>
 <script>
-const VARIANTS = { A: "Table", B: "Step plot by Match", C: "Reign bars over Cycles", D: "RC by round grid", E: "Chapters by RC" };
+const VARIANTS = { A: "Table", B: "Chain, snaking", C: "Chain by RC", D: "Network of Players", E: "Chain by RC, in rows" };
 const KEYS = Object.keys(VARIANTS);
 const ORDER = [...Array.from({ length: 9 }, (_, i) => `Round ${i + 1}`), "Quarterfinal", "Semifinal", "Final"];
 const SHORT = { Quarterfinal: "QF", Semifinal: "SF", Final: "F" };
@@ -82,115 +82,162 @@ function A(root) {
   ))));
 }
 
-// B: every Match the holder played, left to right, one line stepping down at each change of hands.
+// The graphs share an SVG helper, an arrowhead, and a node drawn as a box: the holder's name over their record.
+const SVG = "http://www.w3.org/2000/svg";
+const s = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; };
+const short = (r) => (r.startsWith("Round ") ? `R${r.slice(6)}` : SHORT[r]);
+function canvas(root, w, h) {
+  const svg = s("svg", { viewBox: `0 0 ${w} ${h}`, width: "100%", style: `display:block;min-width:${Math.min(w, 900)}px;font-family:Inter,system-ui,sans-serif` });
+  svg.append(s("defs", {}, s("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, s("path", { d: "M0,0 L10,5 L0,10 z", fill: "#9C9A92" }))));
+  root.append(el("section", { className: "panel" }, el("div", { className: "scroll", style: "padding:12px" }, svg)));
+  return svg;
+}
+function node(svg, x, y, w, h, slug, sub, current) {
+  const g = s("g", { transform: `translate(${x - w / 2},${y - h / 2})` });
+  g.append(s("rect", { width: w, height: h, rx: 8, fill: current ? "#FBEFE9" : "#FFFFFF", stroke: current ? "#C6613F" : "#BDBCB6", "stroke-width": current ? 1.5 : 0.75 }));
+  const a = s("a", { href: `player.html#${slug}` }, s("text", { x: w / 2, y: sub ? h / 2 - 3 : h / 2 + 5, "text-anchor": "middle", "font-size": 13, "font-weight": 600, fill: "#A9502F" }, D.names[slug]));
+  g.append(a);
+  if (sub) g.append(s("text", { x: w / 2, y: h / 2 + 13, "text-anchor": "middle", "font-size": 11.5, fill: "#5E5D59" }, sub));
+  svg.append(g);
+}
+const edge = (svg, d, dashed) => svg.append(s("path", { d, fill: "none", stroke: dashed ? "#C9C7BE" : "#9C9A92", "stroke-width": 1.25, "stroke-dasharray": dashed ? "4 4" : "", "marker-end": dashed ? "" : "url(#arrow)" }));
+const label = (svg, x, y, text, anchor = "middle") => svg.append(s("text", { x, y, "text-anchor": anchor, "font-size": 11, fill: "#3D3D3A" }, text));
+const takenAt = (r) => `RC ${r.cycle} ${short(r.round)}${r.reconstructed ? "*" : ""}`;
+
+// B: the chain as a path that snakes across the page, one box per reign, each arrow where the Belt changed hands.
 function B(root) {
-  root.append(el("section", { className: "panel" }, el("div", { className: "plot" }, el("div", { id: "plot", style: "height:900px" }))));
-  const xs = [], ys = [], colours = [], texts = [], rcStarts = [];
-  let x = 0, lastCycle = 1;
-  xs.push(x); ys.push(0); colours.push(COLOUR.Win); texts.push(`RC 1 Final: ${D.names[D.reigns[0].holder]} won RC 1`);
-  const idleGaps = [];
-  let reign = 0;
-  for (const m of D.log) {
-    if (m.cycle !== lastCycle) {
-      const missed = m.cycle - lastCycle - 1;
-      if (missed) { x += 2 * missed; idleGaps.push({ x: x - missed + 1, text: missed > 1 ? `RC ${lastCycle + 1} to ${m.cycle - 1}: not entered` : `RC ${lastCycle + 1}: not entered` }); }
-      x += 1.5; rcStarts.push({ x, c: m.cycle }); lastCycle = m.cycle;
-    } else x += 1;
-    xs.push(x); ys.push(reign); colours.push(COLOUR[m.result]);
-    if (m.result === "Loss") reign++;
-    texts.push(`RC ${m.cycle} ${m.round}: ${D.names[m.holder]} ${m.result === "Win" ? "beat" : m.result === "Loss" ? "lost to" : "drew with"} ${D.names[m.opponent]} ${m.games ?? ""}`);
-  }
-  const steps = { x: [], y: [] };
-  D.log.forEach((m, i) => { steps.x.push(xs[i + 1]); steps.y.push(ys[i + 1]); if (m.result === "Loss") { steps.x.push(xs[i + 1]); steps.y.push(ys[i + 1] + 1); } });
-  drawPlot("plot", [
-    { x: [0, ...steps.x], y: [0, ...steps.y], mode: "lines", line: { color: "#BDBCB6", width: 1.5 }, hoverinfo: "skip" },
-    { x: xs, y: ys, mode: "markers", marker: { color: colours, size: 8 }, text: texts, hoverinfo: "text" },
-  ], {
-    height: 900, margin: { t: 30, r: 10, b: 40, l: 10 }, showlegend: false,
-    xaxis: { tickvals: rcStarts.map((s) => s.x), ticktext: rcStarts.map((s) => `RC ${s.c}`), range: [-1, x + 1] },
-    yaxis: { autorange: "reversed", tickvals: D.reigns.map((_, i) => i), ticktext: D.reigns.map((r) => D.names[r.holder]), showgrid: false },
-    shapes: rcStarts.map((s) => ({ type: "line", x0: s.x - 0.75, x1: s.x - 0.75, yref: "paper", y0: 0, y1: 1, line: { color: "#EFEEE9", width: 1 } })),
-    annotations: idleGaps.map((g) => ({ x: g.x, yref: "paper", y: 1.02, text: g.text, showarrow: false, font: { size: 11, color: "#5E5D59" } })),
-  }, 13);
-}
-
-// C: one bar per reign over the Cycles, so how long each held it, and where it waited, read as length.
-function C(root) {
-  root.append(el("section", { className: "panel" }, el("div", { className: "plot" }, el("div", { id: "plot", style: "height:820px" }))));
-  const at = (c, r) => c + (ORDER.indexOf(r) + 1) / 13;
-  const holders = [...new Set(D.reigns.map((r) => D.names[r.holder]))];
-  const end = D.rcs.at(-1).cycle + 1;
-  const bars = { base: [], x: [], y: [], text: [], colour: [] }, idle = { base: [], x: [], y: [], text: [] };
+  const per = 6, w = 168, h = 44, gx = 220, gy = 96, pad = 100;
+  const rows = Math.ceil(D.reigns.length / per);
+  const svg = canvas(root, pad * 2 + gx * (per - 1), 60 + gy * (rows - 1) + 40);
+  const pos = D.reigns.map((_, i) => { const r = Math.floor(i / per), c = i % per; return [pad + gx * (r % 2 ? per - 1 - c : c), 40 + gy * r]; });
+  // the same Player's reigns joined by a dashed arc
+  const seen = {};
+  D.reigns.forEach((r, i) => { if (r.holder in seen) { const [x1, y1] = pos[seen[r.holder]], [x2, y2] = pos[i]; edge(svg, `M${x1},${y1 + h / 2} C${x1},${y1 + gy * 0.9} ${x2},${y2 - gy * 0.9} ${x2},${y2 - h / 2}`, true); } seen[r.holder] = i; });
   D.reigns.forEach((r, i) => {
-    const s = at(r.cycle, r.round), e = r.until ? at(r.until.cycle, r.until.round) : end;
-    bars.base.push(s); bars.x.push(Math.max(e - s, 0.06)); bars.y.push(D.names[r.holder]);
-    bars.text.push(`${D.names[r.holder]}: from RC ${r.cycle} ${r.round} ${r.until ? `to RC ${r.until.cycle} ${r.until.round}` : "(holds it)"}, ${r.record}`);
-    bars.colour.push(r.until ? "#141413" : "#C6613F");
-    r.idle.forEach((c) => { idle.base.push(c); idle.x.push(1); idle.y.push(D.names[r.holder]); idle.text.push(`${D.names[r.holder]} did not enter RC ${c}`); });
+    if (!i) return;
+    const [x1, y1] = pos[i - 1], [x2, y2] = pos[i];
+    if (y1 === y2) { const dir = Math.sign(x2 - x1); edge(svg, `M${x1 + dir * w / 2},${y1} L${x2 - dir * w / 2},${y2}`); label(svg, (x1 + x2) / 2, y1 - 8, takenAt(r)); }
+    else { edge(svg, `M${x1},${y1 + h / 2} L${x2},${y2 - h / 2}`); label(svg, x1 + (x1 > pad ? 10 : -10), (y1 + y2) / 2 + 4, takenAt(r), x1 > pad ? "start" : "end"); }
   });
-  drawPlot("plot", [
-    { type: "bar", orientation: "h", base: bars.base, x: bars.x, y: bars.y, marker: { color: bars.colour }, text: bars.text, hoverinfo: "text", textposition: "none", width: 0.6 },
-    { type: "bar", orientation: "h", base: idle.base, x: idle.x, y: idle.y, marker: { color: "#E8E6DE", pattern: { shape: "/", fgcolor: "#BDBCB6" } }, text: idle.text, hoverinfo: "text", textposition: "none", width: 0.6 },
-  ], {
-    height: 820, barmode: "overlay", showlegend: false, margin: { t: 10, r: 10, b: 40, l: 10 },
-    xaxis: { title: { text: "RC Cycle" }, tickvals: D.rcs.map((rc) => rc.cycle + 0.5), ticktext: D.rcs.map((rc) => String(rc.cycle)), range: [1, end], showgrid: false },
-    yaxis: { autorange: "reversed", categoryorder: "array", categoryarray: holders },
-    shapes: D.rcs.slice(1).map((rc) => ({ type: "line", x0: rc.cycle, x1: rc.cycle, yref: "paper", y0: 0, y1: 1, line: { color: "#EFEEE9", width: 1 } })),
-  }, 13);
+  D.reigns.forEach((r, i) => node(svg, ...pos[i], w, h, r.holder, r.record + (r.idle.length ? ` · waited RC ${r.idle.join(", ")}` : ""), i === D.reigns.length - 1));
+  root.append(el("p", { className: "note" }, "A dashed line joins two reigns of one Player. * a reconstructed Match."));
 }
 
-// D: each RC a row, each round a column: the holder's result there, and the new holder's name where it changed hands.
-function D_(root) {
-  const byKey = new Map(D.log.map((m) => [`${m.cycle}|${m.round}`, m]));
-  const holderAtStart = new Map(); // the holder going into each RC
-  let h = D.reigns[0].holder;
-  for (const rc of D.rcs) { holderAtStart.set(rc.cycle, h); for (const r of ORDER) { const m = byKey.get(`${rc.cycle}|${r}`); if (m?.result === "Loss") h = m.opponent; } }
-  const rows = D.rcs.map((rc) => {
-    const label = td(`${rc.cycle} · ${rc.format}`, "rc");
-    if (rc.cycle === 1) return row(label, el("td", { colSpan: 11, className: "idle" }, el("div", { className: "cell" }, "Before the Belt")), td(el("div", { className: "cell change" }, who(D.reigns[0].holder)), ""));
-    const played = ORDER.some((r) => byKey.has(`${rc.cycle}|${r}`));
-    if (!played) return row(label, el("td", { colSpan: 12, className: "idle" }, el("div", { className: "cell" }, `${D.names[holderAtStart.get(rc.cycle)]} did not enter; the Belt waited`)));
-    return row(label, ...ORDER.map((r) => {
-      const m = byKey.get(`${rc.cycle}|${r}`);
-      if (!m) return td("");
-      const cell = el("div", { className: "cell" });
-      if (m.result === "Loss") cell.append(el("span", { className: "change" }, who(m.opponent)));
-      else cell.append(el("span", { className: "dot", style: `background:${COLOUR[m.result]}` }));
-      const t = td(cell); t.dataset.tip = `${D.names[m.holder]} ${m.result === "Win" ? "beat" : m.result === "Loss" ? "lost to" : "drew with"} ${D.names[m.opponent]}${m.games ? ` ${m.games}` : ""}${m.reconstructed ? " (reconstructed)" : ""}`;
-      return t;
-    }));
+// C: one column per RC, each reign in the column of the RC where it was taken; an RC the holder missed is an empty column.
+function C(root) {
+  const cw = 150, w = 138, h = 44, gy = 74, top = 56;
+  const maxIn = Math.max(...D.rcs.map((rc) => D.reigns.filter((r) => r.cycle === rc.cycle).length));
+  const svg = canvas(root, cw * D.rcs.length + 20, top + gy * maxIn + 10);
+  const count = {};
+  const pos = D.reigns.map((r) => { const k = (count[r.cycle] = (count[r.cycle] ?? 0) + 1) - 1; return [10 + cw * (r.cycle - 1) + cw / 2, top + h / 2 + gy * k]; });
+  D.rcs.forEach((rc) => {
+    const x = 10 + cw * (rc.cycle - 1);
+    svg.append(s("rect", { x: x + 2, y: 0, width: cw - 4, height: top + gy * maxIn, rx: 8, fill: rc.cycle % 2 ? "#F5F4ED" : "#FAF9F5" }));
+    svg.append(s("text", { x: x + cw / 2, y: 20, "text-anchor": "middle", "font-size": 13, "font-weight": 650, fill: "#141413" }, `RC ${rc.cycle}`));
+    svg.append(s("text", { x: x + cw / 2, y: 36, "text-anchor": "middle", "font-size": 11.5, fill: "#5E5D59" }, rc.format));
+    if (!D.reigns.some((r) => r.cycle === rc.cycle)) svg.append(s("text", { x: x + cw / 2, y: top + 60, "text-anchor": "middle", "font-size": 11.5, "font-style": "italic", fill: "#5E5D59" }, "not entered"));
   });
-  const t = table([["RC"], ...ORDER.map((r) => [SHORT[r] ?? r.replace("Round ", "")])], rows);
-  t.className = "grid";
-  root.append(el("p", { className: "legend" }, el("span", { style: "--swatch:#141413", textContent: "Holder won" }), el("span", { style: "--swatch:#9C9A92", textContent: "Draw" }), el("span", { textContent: "A name: took it there" })));
-  root.append(el("section", { className: "panel" }, sheet(t)));
+  D.reigns.forEach((r, i) => {
+    if (!i) return;
+    const [x1, y1] = pos[i - 1], [x2, y2] = pos[i];
+    if (x1 === x2) edge(svg, `M${x1},${y1 + h / 2} L${x2},${y2 - h / 2}`);
+    else edge(svg, `M${x1 + w / 2},${y1} C${x1 + w / 2 + 30},${y1} ${x2 - w / 2 - 30},${y2} ${x2 - w / 2},${y2}`);
+  });
+  D.reigns.forEach((r, i) => node(svg, ...pos[i], w, h, r.holder, `${i ? short(r.round) + (r.reconstructed ? "*" : "") + " · " : ""}${r.record}`, i === D.reigns.length - 1));
+  root.append(el("p", { className: "note" }, "Each box: the round its holder took the Belt, and their record as holder. * a reconstructed Match."));
 }
 
-// E: a short section per RC, who brought the Belt and who left with it, then that RC's changes of hands.
-function E(root) {
-  let h = D.reigns[0].holder;
-  for (const rc of D.rcs) {
-    const changes = D.reigns.filter((r) => r.cycle === rc.cycle);
-    const sec = el("section", { className: "chapter" });
-    const head = `RC ${rc.cycle}, ${rc.city} ${rc.date.slice(0, 4)}, ${rc.format}`;
-    if (!changes.length && rc.cycle > 1) {
-      sec.className = "chapter idle";
-      sec.append(el("h2", { textContent: head }), el("p", {}, who(h), " did not enter. The Belt waited."));
-    } else {
-      const left = changes.at(-1).holder;
-      const p = el("p");
-      if (rc.cycle === 1) p.append(who(left), " won RC 1 and took the first Belt.");
-      else p.append(who(h), ` brought it; it changed hands ${changes.length} time${changes.length > 1 ? "s" : ""}; `, who(left), " left with it.");
-      sec.append(el("h2", { textContent: head }), p);
-      if (rc.cycle > 1) sec.append(sheet(table([["Round"], ["Belt holder"], ["Took it from"], ["Record as holder"]],
-        changes.map((r) => row(roundName(r), who(r.holder), who(r.from), td(r.record, "rec"))))));
-      h = left;
-    }
-    root.append(sec);
+// D: the Players as a network: one node per Player, an arrow from each holder to whoever took it from them.
+// A Player who held it twice closes a loop.
+function D__(root) {
+  const W = 1300, H = 820;
+  const svg = canvas(root, W, H);
+  const players = [...new Set(D.reigns.map((r) => r.holder))];
+  const wins = {}; D.reigns.forEach((r) => (wins[r.holder] = (wins[r.holder] ?? 0) + r.wins));
+  const nodes = players.map((p, i) => ({ id: p, x: W / 2 + 300 * Math.cos(i / players.length * 2 * Math.PI), y: H / 2 + 300 * Math.sin(i / players.length * 2 * Math.PI) }));
+  const links = D.reigns.slice(1).map((r) => ({ source: r.from, target: r.holder, r }));
+  const sim = d3.forceSimulation(nodes).force("link", d3.forceLink(links).id((n) => n.id).distance(70).strength(1))
+    .force("charge", d3.forceManyBody().strength(-500)).force("center", d3.forceCenter(W / 2, H / 2))
+    .force("collide", d3.forceCollide(48)).force("x", d3.forceX(W / 2).strength(0.03)).force("y", d3.forceY(H / 2).strength(0.06)).stop();
+  for (let i = 0; i < 600; i++) sim.tick();
+  nodes.forEach((n) => { n.x = Math.max(80, Math.min(W - 80, n.x)); n.y = Math.max(30, Math.min(H - 30, n.y)); });
+  const rOf = (p) => 6 + 2.2 * Math.sqrt(wins[p]);
+  for (const l of links) {
+    const { x: x1, y: y1 } = l.source, { x: x2, y: y2 } = l.target;
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    const back = links.some((o) => o.source === l.target && o.target === l.source);
+    const bend = back ? 18 : 0, mx = (x1 + x2) / 2 - uy * bend, my = (y1 + y2) / 2 + ux * bend;
+    const ex = x2 - ux * (rOf(l.target.id) + 3), ey = y2 - uy * (rOf(l.target.id) + 3);
+    const p = s("path", { d: `M${x1},${y1} Q${mx},${my} ${ex},${ey}`, fill: "none", stroke: "#9C9A92", "stroke-width": 1.25, "marker-end": "url(#arrow)" });
+    p.append(s("title", {}, `${D.names[l.target.id]} took it from ${D.names[l.source.id]}, RC ${l.r.cycle} ${l.r.round}`));
+    svg.append(p);
+    label(svg, mx, my - 4, takenAt(l.r));
   }
+  const now = D.reigns.at(-1).holder;
+  for (const n of nodes) {
+    svg.append(s("circle", { cx: n.x, cy: n.y, r: rOf(n.id), fill: n.id === now ? "#C6613F" : n.id === D.reigns[0].holder ? "#141413" : "#FFFFFF", stroke: "#141413", "stroke-width": 1 }));
+    svg.append(s("a", { href: `player.html#${n.id}` }, s("text", { x: n.x, y: n.y - rOf(n.id) - 5, "text-anchor": "middle", "font-size": 12.5, "font-weight": 600, fill: "#A9502F" }, D.names[n.id])));
+  }
+  root.append(el("p", { className: "note" }, "One circle per Player, sized by their wins as holder; an arrow points to whoever took the Belt. Anthony Lee, the first holder, is black; Jason Yan, the holder now, is in the accent."));
 }
 
-const RENDER = { A, B, C, D: D_, E };
+// E: C wrapped into rows, as many RCs to a row as the page is wide; an arrow leaving a row's end comes in at the next row's start.
+function E(root) {
+  const h = 44, gy = 74, top = 56, rowGap = 36;
+  // PROTOTYPE control: RCs per row, fixed at 4, 5 or 6, or Fit (as many 160px columns as the page takes)
+  const choice = () => new URLSearchParams(location.search).get("per") ?? "fit";
+  const buttons = el("div", { className: "formats" }, ...["4", "5", "6", "fit"].map((p) => {
+    const b = el("button", { type: "button", textContent: p === "fit" ? "Fit" : `${p} per row` });
+    b.onclick = () => { const q = new URLSearchParams(location.search); q.set("per", p); history.replaceState(null, "", `?${q}`); draw(); };
+    return b;
+  }));
+  const holder = el("div"); root.append(buttons, holder);
+  const draw = () => {
+    holder.replaceChildren();
+    for (const b of buttons.children) b.setAttribute("aria-pressed", String(b.textContent.startsWith(choice()) || (choice() === "fit" && b.textContent === "Fit")));
+    const avail = (root.clientWidth || 1200) - 26;
+    const fixed = choice() !== "fit";
+    const per = fixed ? Number(choice()) : Math.max(2, Math.floor((avail - 20) / 160));
+    const cw = fixed ? Math.max(160, Math.floor((avail - 20) / per)) : 160, w = Math.min(cw - 14, 230);
+    const rows = [];
+    for (let i = 0; i < D.rcs.length; i += per) rows.push(D.rcs.slice(i, i + per));
+    const inRc = (c) => D.reigns.filter((r) => r.cycle === c).length;
+    const heights = rows.map((row) => top + gy * Math.max(1, ...row.map((rc) => inRc(rc.cycle))) + 6);
+    const rowTop = heights.map((_, i) => heights.slice(0, i).reduce((a, b) => a + b + rowGap, 0));
+    const W = per * cw + 20, H = rowTop.at(-1) + heights.at(-1);
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, style: "display:block;font-family:Inter,system-ui,sans-serif" });
+    svg.append(s("defs", {}, s("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, s("path", { d: "M0,0 L10,5 L0,10 z", fill: "#9C9A92" }))));
+    holder.append(el("section", { className: "panel" }, el("div", { className: "scroll", style: "padding:12px" }, svg)));
+    const where = (c) => { const ri = Math.floor((c - 1) / per); return { ri, x: 10 + cw * ((c - 1) % per), y: rowTop[ri] }; };
+    rows.forEach((row, ri) => row.forEach((rc) => {
+      const { x, y } = where(rc.cycle);
+      svg.append(s("rect", { x: x + 2, y, width: cw - 4, height: heights[ri], rx: 8, fill: rc.cycle % 2 ? "#F5F4ED" : "#FAF9F5" }));
+      svg.append(s("text", { x: x + cw / 2, y: y + 20, "text-anchor": "middle", "font-size": 13, "font-weight": 650, fill: "#141413" }, `RC ${rc.cycle}`));
+      svg.append(s("text", { x: x + cw / 2, y: y + 36, "text-anchor": "middle", "font-size": 11.5, fill: "#5E5D59" }, rc.format));
+      if (!inRc(rc.cycle)) svg.append(s("text", { x: x + cw / 2, y: y + top + 22, "text-anchor": "middle", "font-size": 11.5, "font-style": "italic", fill: "#5E5D59" }, "not entered"));
+    }));
+    const count = {};
+    const pos = D.reigns.map((r) => { const k = (count[r.cycle] = (count[r.cycle] ?? 0) + 1) - 1; const { ri, x, y } = where(r.cycle); return [x + cw / 2, y + top + h / 2 + gy * k, ri]; });
+    D.reigns.forEach((r, i) => {
+      if (!i) return;
+      const [x1, y1, r1] = pos[i - 1], [x2, y2, r2] = pos[i];
+      if (x1 === x2 && r1 === r2) edge(svg, `M${x1},${y1 + h / 2} L${x2},${y2 - h / 2}`);
+      else if (r1 === r2) edge(svg, `M${x1 + w / 2},${y1} C${x1 + w / 2 + 30},${y1} ${x2 - w / 2 - 30},${y2} ${x2 - w / 2},${y2}`);
+      else {
+        // down the right edge, along the gap between the rows, and in at the next row's start
+        const gapY = rowTop[r2] - rowGap / 2, right = W - 4, left = 4;
+        edge(svg, `M${x1 + w / 2},${y1} L${right},${y1} L${right},${gapY} L${left},${gapY} L${left},${y2} L${x2 - w / 2},${y2}`);
+      }
+    });
+    D.reigns.forEach((r, i) => node(svg, pos[i][0], pos[i][1], w, h, r.holder, `${i ? short(r.round) + (r.reconstructed ? "*" : "") + " · " : ""}${r.record}`, i === D.reigns.length - 1));
+    holder.append(el("p", { className: "note" }, "Each box: the round its holder took the Belt, and their record as holder. * a reconstructed Match."));
+  };
+  draw();
+  let last = root.clientWidth;
+  new ResizeObserver(() => { if (root.clientWidth !== last && root.contains(holder)) { last = root.clientWidth; draw(); } }).observe(root);
+}
+
+const RENDER = { A, B, C, D: D__, E };
 function show(key) {
   const root = document.getElementById("root");
   root.replaceChildren();
