@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Top 8</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
+<link rel="stylesheet" href="site.css">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+</head>
+<body>
+<header class="site">
+<div class="in">
+<p class="brand"><a href="index.html">ANZ Regional Championships</a></p>
+<nav><a href="index.html">Overview</a><a href="leaderboard.html">Leaderboard</a><a href="top8.html" aria-current="page">Top 8</a><a href="stories.html">Stories</a></nav>
+<div class="search">
+<input id="search" type="search" placeholder="Find a Player" autocomplete="off">
+<ul id="search-results"></ul>
+</div>
+</div>
+</header>
+<main>
+<div class="card-head">
+<h1 id="rc-name"></h1>
+<p class="rc-facts" id="rc-facts"></p>
+</div>
+<div class="formats" id="cycles"></div>
+
+<section class="panel" id="bracket-panel">
+<h2>Top 8</h2>
+<div class="scroll"><div class="bracket" id="bracket"></div></div>
+<p class="note">Rating in brackets and record after each Match; the last column is games won in it.</p>
+<p class="note" id="reconstructed-note" hidden>Reconstructed: a playoff Match Melee lost, rebuilt from the standings, so it has no game score.</p>
+</section>
+<div class="pager" id="pager"></div>
+</main>
+<footer class="site"><p><span>Contact: <a href="mailto:alejandrofuentepinero@gmail.com">alejandrofuentepinero@gmail.com</a></span> · <span>Discord: alejandrofp92</span> · <span>Ratings follow the <a href="https://mtgeloproject.net/">MTG Elo Project</a></span> · <span>Also by me: <a href="https://www.7phgraph.com/">7PH Graph</a></span></p></footer>
+<script src="site.js"></script>
+<script src="search.js"></script>
+<script>
+const ROUNDS = ["Quarterfinals", "Semifinals", "Final"];
+const TROPHY = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M7 2h10v2h4v3a5 5 0 0 1-4.6 5A5 5 0 0 1 13 14.9V18h3.5v2h-9v-2H11v-3.1A5 5 0 0 1 7.6 12 5 5 0 0 1 3 7V4h4V2Zm0 4H5v1a3 3 0 0 0 2 2.8V6Zm10 0v3.8A3 3 0 0 0 19 7V6h-2Z"/><rect x="6" y="20.5" width="12" height="1.5" rx=".5" fill="currentColor"/></svg>';
+
+const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+function link(text, href) {
+  const a = el("a", { href });
+  a.append(whole(text));
+  if (/^https?:/.test(href)) { a.target = "_blank"; a.rel = "noopener"; }  // a link off the site opens in a new tab
+  return a;
+}
+
+let rcs = [];
+const bracket = document.getElementById("bracket");
+
+// The RC in the address (top8.html#13), else the latest.
+function show() {
+  const asked = Number(location.hash.slice(1));
+  const rc = rcs.find((r) => r.cycle === asked) ?? rcs.at(-1);
+  document.title = `RC Cycle ${rc.cycle} Top 8`;
+  document.getElementById("rc-name").textContent = `RC Cycle ${rc.cycle}: ${[rc.city, rc.date.slice(0, 4)].filter(Boolean).join(" ")}`;
+  document.getElementById("rc-facts").replaceChildren(
+    `${rc.format} · ${rc.field_size} Players · `, link("Full standings on Melee", rc.standings));
+  document.getElementById("cycles").replaceChildren(...rcs.map((r) => {
+    const a = el("a", { href: `#${r.cycle}`, textContent: r.cycle });
+    a.setAttribute("aria-current", r === rc);
+    return a;
+  }));
+  const i = rcs.indexOf(rc);
+  const step = (r, text) => (r ? link(text, `#${r.cycle}`) : el("span"));
+  document.getElementById("pager").replaceChildren(
+    step(rcs[i - 1], `← RC Cycle ${rcs[i - 1]?.cycle}`), step(rcs[i + 1], `RC Cycle ${rcs[i + 1]?.cycle} →`));
+
+  // A column per round. Each side: the Player with their Rating, their deck under them, their record, and the games they
+  // won; the side that won is tinted, and the Final's Winner carries the trophy.
+  bracket.replaceChildren(...rc.rounds.map((matches, round) => {
+    const column = el("div", { className: "round" });
+    const slots = el("div", { className: "slots" });
+    for (const sides of matches) {
+      const match = el("div", { className: "match" });
+      for (const side of sides) {
+        const row = el("div", { className: side.won ? "side won" : "side" });
+        const who = el("div", { className: "who" });
+        if (round === ROUNDS.length - 1 && side.won) who.append(el("span", { className: "trophy", title: "Winner", innerHTML: TROPHY }));
+        who.append(link(side.name, `player.html#${side.slug}`), el("span", { className: "rating", textContent: `(${side.rating})` }));
+        const deck = el("div", { className: "deck" });
+        if (side.deck) deck.append(link(side.deck, side.decklist));
+        const body = el("div", { className: "body" });
+        body.append(who, deck);
+        row.append(body, el("div", { className: "record", textContent: side.record }), el("div", { className: "games", textContent: side.games ?? "-" }));
+        match.append(row);
+      }
+      slots.append(match);
+    }
+    column.append(el("h3", { textContent: ROUNDS[round] }), slots);
+    return column;
+  }));
+  document.getElementById("reconstructed-note").hidden = !rc.rounds.flat(2).some((side) => side.games == null);
+  drawLines();
+  if (document.activeElement?.closest("#cycles, #pager")) window.scrollTo(0, 0);
+}
+
+// The lines: each Match runs into the slot its winner took in the next round, so every Semifinal and the Final take
+// two, one per side, as elbows that turn halfway across the gap. On a phone the rounds stack and the lines go.
+const lines = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+lines.classList.add("lines");
+function drawLines() {
+  bracket.append(lines);
+  const at = bracket.getBoundingClientRect();
+  const [quarters, semis, final] = [...bracket.querySelectorAll(".round")].map((round) => [...round.querySelectorAll(".match")]);
+  if (!final) return;
+  const slot = (match, n) => match.querySelectorAll(".side")[n].getBoundingClientRect();
+  const joins = [[quarters[0], slot(semis[0], 0)], [quarters[1], slot(semis[0], 1)], [quarters[2], slot(semis[1], 0)],
+    [quarters[3], slot(semis[1], 1)], [semis[0], slot(final[0], 0)], [semis[1], slot(final[0], 1)]];
+  lines.innerHTML = joins.map(([match, to]) => {
+    const from = match.getBoundingClientRect();
+    const [x1, y1] = [from.right - at.left, from.top + from.height / 2 - at.top];
+    const [x2, y2] = [to.left - at.left, to.top + to.height / 2 - at.top];
+    const mid = (x1 + x2) / 2;
+    return `<path d="M${x1} ${y1} H${mid} V${y2} H${x2 - 5}"/><path class="head" d="M${x2} ${y2} l-6 -4 v8 z"/>`;
+  }).join("");
+}
+new ResizeObserver(drawLines).observe(bracket);
+
+fetch("data/top8.json")
+  .then((response) => response.json())
+  .then((loaded) => {
+    rcs = loaded;
+    window.addEventListener("hashchange", show);
+    show();
+  });
+</script>
+</body>
+</html>

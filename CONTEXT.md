@@ -124,6 +124,10 @@ _Avoid_: Profile, pilot page
 The Player card's section, headed "Compare <name> with other Players", setting up to three other Players beside the card's Player: a summary row per Player, then for each of them a Match table headed "Against <name>" with the card's Player's W-L-D against them (or "Never met") and every Match they played, and every Player's line on the card's plot. The card's Player is the focus: Matches are listed only between them and each other Player.
 _Avoid_: Face to face, versus
 
+**Top 8 page**:
+One RC's Top 8 as a bracket, Quarterfinals to Final, seeded from the end-of-Swiss standings (1 v 8, 4 v 5, 2 v 7, 3 v 6, the higher seed on top). Each side of a Match shows the Player with their Rating, their deck, their record and the games they won, the Rating and record as they stood once that Match was over, so the Final shows where both finalists ended. The side that won is tinted and the Final's Winner carries a trophy; a line runs from each Match into the slot its winner took. Its header tab opens on the latest RC, and every RC Cycle number on the Overview and the Player card opens its RC.
+_Avoid_: Bracket page, event page, playoffs
+
 **Leaderboard**:
 The Players ranked by Rating, in All or one Format.
 _Avoid_: Ranking, best players

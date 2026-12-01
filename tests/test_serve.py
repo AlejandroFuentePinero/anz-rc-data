@@ -57,6 +57,13 @@ def test_notes_a_page_with_the_site_it_came_from(tmp_path):
     assert [(p["page"], p["ref"]) for p in pages] == [("player", "discord.com"), ("leaderboard", None)]
 
 
+def test_every_page_of_the_site_is_noted_by_its_name(tmp_path):
+    pages = sorted(path.name for path in SITE.glob("*.html"))
+    visit(tmp_path, *[(f"/{page}", {}) for page in pages])
+    noted = [line["page"] for line in lines(tmp_path) if line["kind"] == "page"]
+    assert noted == [{"index": "overview"}.get(page[:-5], page[:-5]) for page in pages]
+
+
 def test_a_page_says_what_the_browser_fetched_it_as_and_the_first_names_the_headers_that_arrived(tmp_path):
     """What the Hub's proxy passes on cannot be seen from outside, so the first page of each run lists it."""
     visit(tmp_path, ("/", {"sec-fetch-dest": "document", "x-forwarded-proto": "https"}),

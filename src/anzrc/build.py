@@ -138,8 +138,10 @@ def _load(raw: Path, rc_list: Path) -> list[dict]:
         playoff = [_rows(folder, "standings", r)[0]["MatchingMethodDescription"] == "Playoffs/Top Cut" for r in ids]
         names = [f"Round {n}" for n in range(1, playoff.count(False) + 1)] + PLAYOFF_ROUNDS[len(PLAYOFF_ROUNDS) - playoff.count(True):]
         rounds = [{"name": name, "matches": _rows(folder, "matches", r)} for name, r in zip(names, ids, strict=True)]
-        loaded.append(rc | {"rounds": rounds, "standings": _rows(folder, "standings", ids[-1])})
-        _rebuild_playoffs(loaded[-1], _rows(folder, "standings", ids[playoff.count(False) - 1]))
+        swiss_standings = _rows(folder, "standings", ids[playoff.count(False) - 1])
+        seeds = [_username(row) for row in sorted(swiss_standings, key=lambda row: row["Rank"]) if row["Rank"] <= 8]
+        loaded.append(rc | {"rounds": rounds, "standings": _rows(folder, "standings", ids[-1]), "seeds": seeds})
+        _rebuild_playoffs(loaded[-1], swiss_standings)
     return loaded
 
 
@@ -196,7 +198,7 @@ def replayed(raw: Path, rc_list: Path, curation: Path) -> tuple[list[dict], dict
         # The views this RC shows, Global and its Format, each read from the Ratings that Format shows.
         view_sources = (("Global", "Global"), (rc["format"], format_view))
         at_start = {source: dict(views.get(source, {})) for _, source in view_sources}
-        history.append({"cycle": rc["cycle"], "format": rc["format"], "rounds": []})
+        history.append({"cycle": rc["cycle"], "format": rc["format"], "rounds": [], "seeds": [players[u]["slug"] for u in rc["seeds"]]})
         swiss = [round_["name"] for round_ in rc["rounds"] if round_["name"].startswith("Round")]
         for round_ in rc["rounds"]:
             rated = []
@@ -357,7 +359,7 @@ def _rank(cards: dict[str, dict], exact: dict[tuple[str, str], float]) -> None:
 
 
 def build(raw: Path, rc_list: Path, curation: Path, out: Path) -> None:
-    rc_rows, cards, _ = replayed(raw, rc_list, curation)
+    rc_rows, cards, history = replayed(raw, rc_list, curation)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "rcs.json").write_text(json.dumps(rc_rows, indent=1) + "\n")
@@ -369,6 +371,53 @@ def build(raw: Path, rc_list: Path, curation: Path, out: Path) -> None:
     (out / "players.json").write_text(json.dumps(index, indent=1) + "\n")
     (out / "community.json").write_text(json.dumps(_community(rc_rows, cards), indent=1) + "\n")
     (out / "leaderboard.json").write_text(json.dumps(_leaderboard(cards), indent=1) + "\n")
+    melee_ids = {rc["cycle"]: rc["melee_id"] for rc in rcs.load(rc_list)}
+    (out / "top8.json").write_text(json.dumps(_top_8(rc_rows, cards, history, melee_ids), indent=1) + "\n")
+
+
+def _top_8(rc_rows: list[dict], cards: dict[str, dict], history: list[dict], melee_ids: dict[int, int]) -> list[dict]:
+    """Each RC's Top 8 as a bracket, for its page: an RC with a full bracket (4, 2 and 1 playoff Matches) only.
+
+    The Quarterfinals follow the end-of-Swiss seeding (1 v 8, 4 v 5, 2 v 7, 3 v 6, the higher seed on top), and each
+    later Match puts the Player from the Match above it on top, so a line from each Match runs into the slot its winner
+    took. Each side carries the Player's record and Global Rating once that Match was over. A full bracket that does
+    not follow the seeding stops the build, since its lines would join the wrong Matches.
+    """
+    brackets = []
+    for rc, replay in zip(rc_rows, history, strict=True):
+        cycle = rc["cycle"]
+        played = {(slug, m["round"]): m for slug, card in cards.items() for m in card["matches"] if m["cycle"] == cycle and m["playoff"]}
+        counts = [sum(1 for (_, name), m in played.items() if name == round_ and m["result"] == "Win") for round_ in PLAYOFF_ROUNDS]
+        if counts != [4, 2, 1] or len(replay["seeds"]) < 8:
+            continue
+        seeds = replay["seeds"]
+
+        def side(slug: str, round_: str) -> dict:
+            card = cards[slug]
+            record = [0, 0, 0]
+            done = PLAYOFF_ROUNDS[: PLAYOFF_ROUNDS.index(round_) + 1]
+            for m in card["matches"]:
+                if m["cycle"] == cycle and m["result"] in RECORD and (not m["playoff"] or m["round"] in done):
+                    record[RECORD[m["result"]]] += 1
+            entry = next(entry for entry in card["rcs"] if entry["cycle"] == cycle)
+            match = played[slug, round_]
+            return {
+                "slug": slug, "name": card["name"], "deck": entry["deck"], "decklist": entry["decklist"],
+                "rating": match["rating_after"]["Global"], "record": "-".join(map(str, record)),
+                "games": int(match["games"].split("-")[0]) if match["games"] else None, "won": match["result"] == "Win",
+            }
+
+        rounds, pairs = [], [(seeds[a - 1], seeds[b - 1]) for a, b in QUARTERFINALS]
+        for round_ in PLAYOFF_ROUNDS:
+            for top, bottom in pairs:
+                if (top, round_) not in played or (played[top, round_]["opponent"] or {}).get("slug") != bottom:
+                    raise ValueError(f"Cycle {cycle}: the {round_} does not follow the end-of-Swiss seeding at {top} v {bottom}")
+            rounds.append([[side(top, round_), side(bottom, round_)] for top, bottom in pairs])
+            winners = [top if played[top, round_]["result"] == "Win" else bottom for top, bottom in pairs]
+            pairs = list(zip(winners[::2], winners[1::2]))
+        brackets.append({key: rc[key] for key in ("cycle", "city", "date", "format", "field_size")}
+                        | {"standings": f"https://melee.gg/Tournament/View/{melee_ids[cycle]}#standings", "rounds": rounds})
+    return brackets
 
 
 TOP = 50  # the Players a Leaderboard shows

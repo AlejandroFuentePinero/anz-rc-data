@@ -14,6 +14,8 @@ head-to-heads, built from Melee standings and pairings.
 - **Player card**: one Player's RCs, finishes, Matches and Rating over the Cycles.
 - **Compare Players**: up to three other Players beside the card's Player, with
   the head-to-head record and every Match between them.
+- **Top 8**: each RC's Top 8 as a bracket, every Player with their deck, and their
+  record and Rating after each Match.
 - **Stories**: the short story videos, each played over the page from its
   tile.
 

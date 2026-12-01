@@ -17,7 +17,7 @@
 <header class="site">
 <div class="in">
 <p class="brand"><a href="index.html">ANZ Regional Championships</a></p>
-<nav><a href="index.html">Overview</a><a href="leaderboard.html">Leaderboard</a><a href="stories.html">Stories</a></nav>
+<nav><a href="index.html">Overview</a><a href="leaderboard.html">Leaderboard</a><a href="top8.html">Top 8</a><a href="stories.html">Stories</a></nav>
 <div class="search">
 <input id="search" type="search" placeholder="Find a Player" autocomplete="off">
 <ul id="search-results"></ul>
@@ -203,12 +203,13 @@ function draw() {
   body.replaceChildren();
   for (const rc of card.rcs) {
     const row = addRow(body, [
-      [rc.cycle, "num"], [[card.city[rc.cycle], rc.date.slice(0, 4)].filter(Boolean).join(" ")], [rc.format],
+      // The RC Cycle opens that RC's Top 8; a click on it, as on the deck, does not open the rounds.
+      [link(String(rc.cycle), `top8.html#${rc.cycle}`), "num"], [[card.city[rc.cycle], rc.date.slice(0, 4)].filter(Boolean).join(" ")], [rc.format],
       [rc.finish], [rc.deck && link(rc.deck, rc.decklist)], [rc.record], [rate(rc.win_rate), "num"],
       [`${rc.rating_start.Global} → ${rc.rating_end.Global}`, "num"],
     ], open.has(rc.cycle) ? "rc open" : "rc");
     row.addEventListener("click", (event) => {
-      if (event.target.closest("a")) return;  // the deck link opens the decklist, not the rounds
+      if (event.target.closest("a")) return;  // a link (the RC Cycle, the deck) opens its page, not the rounds
       open.has(rc.cycle) ? open.delete(rc.cycle) : open.add(rc.cycle);
       draw();
     });

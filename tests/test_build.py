@@ -98,6 +98,9 @@ class Bundle:
     def leaderboard(self):
         return json.loads((self.folder / "leaderboard.json").read_text())
 
+    def top_8(self):
+        return json.loads((self.folder / "top8.json").read_text())
+
 
 def run_build(tmp_path, rcs, curation=""):
     """Build from RCs given as (cycle, format, rounds, final standings[, end-of-Swiss standings]); Melee IDs are made up."""
@@ -310,8 +313,9 @@ def test_a_final_melee_lost_is_rebuilt_as_rank_1_beating_rank_2_with_no_game_sco
         (PLAYOFFS, []),
     ]
     final = [standing(rank, p[n]) for rank, n in enumerate([4, 3, 1, 2, 5, 6, 7, 8], start=1)]
+    seeds = [standing(n, p[n]) for n in range(1, 9)]  # the end of the Swiss, which the quarterfinals follow
 
-    bundle = run_build(tmp_path, [(1, "Modern", rounds, final)])
+    bundle = run_build(tmp_path, [(1, "Modern", rounds, final, seeds)])
 
     winner, runner_up = bundle.card("p4"), bundle.card("p3")
     for card in (winner, runner_up):  # the Ratings around the Match are tested on their own
@@ -624,8 +628,9 @@ def test_playoff_matches_count_and_a_rebuilt_final_moves_ratings_as_the_real_fin
     quarters = (PLAYOFFS, [played(p[1], p[8], 2, 0), played(p[4], p[5], 2, 1), played(p[2], p[7], 2, 0), played(p[3], p[6], 2, 0)])
     semis = (PLAYOFFS, [played(p[1], p[4], 0, 2), played(p[2], p[3], 1, 2)])
     final = [standing(rank, p[n]) for rank, n in enumerate([4, 3, 1, 2, 5, 6, 7, 8], start=1)]
-    rebuilt = run_build(tmp_path / "rebuilt", [(1, "Modern", [swiss, quarters, semis, (PLAYOFFS, [])], final)])
-    real = run_build(tmp_path / "real", [(1, "Modern", [swiss, quarters, semis, (PLAYOFFS, [played(p[4], p[3], 2, 1)])], final)])
+    seeds = [standing(n, p[n]) for n in range(1, 9)]  # the end of the Swiss, which the quarterfinals follow
+    rebuilt = run_build(tmp_path / "rebuilt", [(1, "Modern", [swiss, quarters, semis, (PLAYOFFS, [])], final, seeds)])
+    real = run_build(tmp_path / "real", [(1, "Modern", [swiss, quarters, semis, (PLAYOFFS, [played(p[4], p[3], 2, 1)])], final, seeds)])
     swiss_only = run_build(tmp_path / "swiss", [(1, "Modern", [swiss], final)])
 
     slugs = [f"p{n}" for n in range(1, 9)]
@@ -1070,3 +1075,93 @@ def test_the_top_8_rate_reads_each_rc_played_to_9_then_10_plus_and_the_players_a
         {"slug": "ben", "name": "Ben Hall", "rank": 2, "rating": ben["ratings"]["Global"]["rating"], "record": "0-12-0",
          "win_rate": {"rate": 0.0, "matches": 12}, "top_8s": 0, "best_finish": "9th"},
     ]
+
+
+# Each RC's Top 8 as a bracket, for its page.
+
+
+def seeded_bracket():
+    """Ten Players, one Swiss round, and a full bracket from the end-of-Swiss seeds p1 to p8: quarterfinals 1 beat 8,
+    5 beat 4, 2 beat 7, 6 beat 3; semifinals 5 beat 1, 2 beat 6; final 5 beat 2. Melee lists a Match's sides in no
+    order, so some losers come first."""
+    p = {n: (f"p{n}", f"Player {n}") for n in range(1, 11)}
+    rounds = [
+        (SWISS, [played(p[n], p[n + 1], 2, 0) for n in range(1, 11, 2)]),
+        (PLAYOFFS, [played(p[1], p[8], 2, 1), played(p[4], p[5], 0, 2), played(p[7], p[2], 0, 2), played(p[3], p[6], 1, 2)]),
+        (PLAYOFFS, [played(p[1], p[5], 1, 2), played(p[6], p[2], 0, 2)]),
+        (PLAYOFFS, [played(p[2], p[5], 1, 2)]),
+    ]
+    swiss = [standing(n, p[n]) for n in range(1, 11)]
+    final = [standing(rank, p[n]) for rank, n in enumerate([5, 2, 1, 6, 8, 4, 7, 3, 9, 10], start=1)]
+    return [(1, "Modern", rounds, final, swiss)]
+
+
+def test_each_rc_gives_its_top_8_as_a_bracket_seeded_from_the_end_of_the_swiss(tmp_path):
+    bundle = run_build(tmp_path, seeded_bracket())
+
+    (rc,) = bundle.top_8()
+    assert {key: value for key, value in rc.items() if key != "rounds"} == {
+        "cycle": 1, "city": None, "date": "2023-01-01", "format": "Modern", "field_size": 10,
+        "standings": "https://melee.gg/Tournament/View/1001#standings",
+    }
+    # Quarterfinals in seeding order with the higher seed on top; then each box puts the Player from the box above it
+    # on top, so a line from each box runs into the slot its winner took.
+    assert [[side["slug"] for side in match] for match in rc["rounds"][0]] == [["p1", "p8"], ["p4", "p5"], ["p2", "p7"], ["p3", "p6"]]
+    assert [[side["slug"] for side in match] for match in rc["rounds"][1]] == [["p1", "p5"], ["p2", "p6"]]
+    assert [[side["slug"] for side in match] for match in rc["rounds"][2]] == [["p5", "p2"]]
+    # The Winner's Final: the record once the Match was over, a Bye-free 1-0-0 Swiss and three playoff wins.
+    assert rc["rounds"][2][0][0] == {
+        "slug": "p5", "name": "Player 5", "deck": "Izzet Prowess", "decklist": "https://melee.gg/Decklist/View/deck-p5",
+        "rating": bundle.card("p5")["ratings"]["Global"]["rating"], "record": "4-0-0", "games": 2, "won": True,
+    }
+
+
+def test_a_brackets_records_and_ratings_are_each_players_once_that_match_was_over(tmp_path):
+    bundle = run_build(tmp_path, seeded_bracket())
+
+    (rc,) = bundle.top_8()
+    sides = {(name, side["slug"]): side for name, round_ in zip(["Quarterfinal", "Semifinal", "Final"], rc["rounds"])
+             for match in round_ for side in match}
+    assert {key: (side["record"], side["games"], side["won"]) for key, side in sides.items()} == {
+        ("Quarterfinal", "p1"): ("2-0-0", 2, True), ("Quarterfinal", "p8"): ("0-2-0", 1, False),
+        ("Quarterfinal", "p4"): ("0-2-0", 0, False), ("Quarterfinal", "p5"): ("2-0-0", 2, True),
+        ("Quarterfinal", "p2"): ("1-1-0", 2, True), ("Quarterfinal", "p7"): ("1-1-0", 0, False),
+        ("Quarterfinal", "p3"): ("1-1-0", 1, False), ("Quarterfinal", "p6"): ("1-1-0", 2, True),
+        ("Semifinal", "p1"): ("2-1-0", 1, False), ("Semifinal", "p5"): ("3-0-0", 2, True),
+        ("Semifinal", "p2"): ("2-1-0", 2, True), ("Semifinal", "p6"): ("1-2-0", 0, False),
+        ("Final", "p5"): ("4-0-0", 2, True), ("Final", "p2"): ("2-2-0", 1, False),
+    }
+    # Each Rating is the Player's Global Rating after that Match, as their card shows it.
+    for (name, slug), side in sides.items():
+        (match,) = [m for m in bundle.card(slug)["matches"] if m["round"] == name]
+        assert side["rating"] == match["rating_after"]["Global"]
+
+
+def test_a_rebuilt_bracket_has_no_game_scores(tmp_path):
+    # As in Cycles 3 and 4: no playoff Match held, the bracket rebuilt from the seeding and the final standings.
+    p = {n: (f"p{n}", f"Player {n}") for n in range(1, 11)}
+    rounds = [(SWISS, [played(p[n], p[n + 1], 2, 0) for n in range(1, 11, 2)]), (PLAYOFFS, []), (PLAYOFFS, []), (PLAYOFFS, [])]
+    swiss = [standing(n, p[n]) for n in range(1, 11)]
+    final = [standing(rank, p[n]) for rank, n in enumerate([6, 4, 8, 2, 1, 5, 7, 3, 9, 10], start=1)]
+
+    (rc,) = run_build(tmp_path, [(1, "Pioneer", rounds, final, swiss)]).top_8()
+
+    assert [[(side["slug"], side["won"]) for side in match] for match in rc["rounds"][0]] == [
+        [("p1", False), ("p8", True)], [("p4", True), ("p5", False)], [("p2", True), ("p7", False)], [("p3", False), ("p6", True)]]
+    assert [[side["slug"] for side in match] for match in rc["rounds"][2]] == [["p4", "p6"]]
+    assert {side["games"] for round_ in rc["rounds"] for match in round_ for side in match} == {None}
+
+
+def test_a_bracket_that_does_not_follow_the_seeding_fails_the_build(tmp_path):
+    rcs = seeded_bracket()
+    p = {n: (f"p{n}", f"Player {n}") for n in range(1, 11)}
+    rcs[0][2][1] = (PLAYOFFS, [played(p[1], p[5], 2, 1), played(p[4], p[8], 0, 2), played(p[7], p[2], 0, 2), played(p[3], p[6], 1, 2)])
+
+    with pytest.raises(ValueError, match="Cycle 1: the Quarterfinal does not follow the end-of-Swiss seeding"):
+        run_build(tmp_path, rcs)
+
+
+def test_an_rc_without_a_full_bracket_has_no_top_8_page(tmp_path):
+    bundle = run_build(tmp_path, [(1, "Pioneer", [(SWISS, [played(ANA, BEN, 2, 1)])], [standing(1, ANA), standing(2, BEN)])])
+
+    assert bundle.top_8() == []

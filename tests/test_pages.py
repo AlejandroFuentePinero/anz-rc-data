@@ -17,6 +17,7 @@ SITE = Path(__file__).parent.parent / "site"
 BUNDLE = json.loads((SITE / "data" / "leaderboard.json").read_text())
 COMMUNITY = json.loads((SITE / "data" / "community.json").read_text())
 RCS = json.loads((SITE / "data" / "rcs.json").read_text())
+TOP_8 = json.loads((SITE / "data" / "top8.json").read_text())
 CHROME = shutil.which("google-chrome") or shutil.which("chromium") or next(
     (path for path in ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"] if Path(path).exists()), None
 )
@@ -65,7 +66,7 @@ def headers(dom: str, table: str) -> list[str]:
     return [text(cell) for cell in re.findall(r"<th\b.*?</th>", head, flags=re.S)]
 
 
-PAGES = {"index.html": "Overview", "leaderboard.html": "Leaderboard", "player.html#alejandrofp": None, "stories.html": "Stories"}
+PAGES = {"index.html": "Overview", "leaderboard.html": "Leaderboard", "player.html#alejandrofp": None, "top8.html": "Top 8", "stories.html": "Stories"}
 
 
 @pytest.mark.parametrize("page", PAGES)
@@ -76,7 +77,7 @@ def test_every_page_links_its_stylesheet_and_font_and_carries_the_header_and_foo
     assert "fonts.googleapis.com/css2?family=Inter" in dom
     assert "prototype" not in dom
     header = text(re.search(r"<header.*?</header>", dom, flags=re.S).group(0))
-    assert header.startswith("ANZ Regional Championships Overview Leaderboard Stories")
+    assert header.startswith("ANZ Regional Championships Overview Leaderboard Top 8 Stories")
     current = re.findall(r'<a [^>]*aria-current="page"[^>]*>([^<]*)</a>', dom)
     assert current == ([PAGES[page]] if PAGES[page] else [])
     footer = re.search(r"<footer.*?</footer>", dom, flags=re.S).group(0)
@@ -115,6 +116,8 @@ def test_the_overview_reads_its_four_tables_to_the_pick_with_no_plots(rendered):
     last = COMMUNITY["field_by_experience"][-1]
     assert f'data-tip="At their 2nd-3rd RC: {last["players"][1]} Players ({last["shares"][1]:g}%)"' in dom
 
+    # Each RC Cycle, in both per-RC tables, opens that RC's Top 8.
+    assert re.findall(r'<td class="num"><a href="top8\.html#(\d+)">\1</a></td>', dom) == [str(rc["cycle"]) for rc in RCS] * 2
     assert headers(dom, 'id="top-8-records"') == ["RC Cycle", "Swiss rounds", "Best record", "Worst record in", "Made it on that record"]
     records = rows(dom, "records")
     assert len(records) == len(RCS)
@@ -180,6 +183,7 @@ def test_the_player_card_heads_its_name_with_the_anz_rank_and_reads_its_tables_t
     assert headers(dom, 'id="rc-history"') == ["RC Cycle", "City and year", "Format", "Finish", "Deck", "W-L-D", "Win rate", "Rating"]
     history = re.search(r'<tbody id="rcs">.*?</tbody>', dom, flags=re.S).group(0)
     assert re.search(r"<td[^>]*>1500 → \d+</td>", history)  # the first RC starts at 1500
+    assert re.findall(r'<td class="num"><a href="top8\.html#(\d+)">\1</a></td>', history) == [str(rc["cycle"]) for rc in card["rcs"]]
     assert WIN_RATE_NOTE in text(section(dom, "summary-panel"))
     assert WIN_RATE_NOTE in text(section(dom, "history-panel"))
     assert f'<span class="whole">{every["record"]}</span>' in dom
@@ -232,3 +236,48 @@ def test_every_page_carries_the_site_icon_and_every_icon_it_names_is_there(page)
 
     assert icons == ["favicon.ico", "favicon.svg", "apple-touch-icon.png"]
     assert all((SITE / icon).is_file() for icon in icons)
+
+
+def test_every_rc_has_its_top_8_as_a_bracket():
+    assert [rc["cycle"] for rc in TOP_8] == [rc["cycle"] for rc in RCS]
+
+
+def bracket_sides(dom: str) -> list[str]:
+    """The text of each side of the bracket, round by round, top to bottom."""
+    return [text(side) for side in re.findall(r'<div class="side[^"]*">.*?<div class="games">[^<]*</div>', dom, flags=re.S)]
+
+
+def test_the_top_8_opens_on_the_latest_rc_and_draws_its_bracket_from_the_bundle(rendered):
+    dom = rendered("top8.html")
+    rc = TOP_8[-1]
+
+    assert text(re.search(r'<h1 id="rc-name">.*?</h1>', dom, flags=re.S).group(0)) == f"RC Cycle {rc['cycle']}: Sydney 2026"
+    facts = re.search(r'<p class="rc-facts" id="rc-facts">.*?</p>', dom, flags=re.S).group(0)
+    assert text(facts) == f"{rc['format']} · {rc['field_size']} Players · Full standings on Melee"
+    assert f'href="{rc["standings"]}"' in facts
+    cycles = re.search(r'<div class="formats" id="cycles">.*?</div>', dom, flags=re.S).group(0)
+    assert re.findall(r">(\d+)</a>", cycles) == [str(r["cycle"]) for r in TOP_8]
+    assert re.findall(r'aria-current="true"[^>]*>(\d+)<', cycles) == [str(rc["cycle"])]
+    assert re.findall(r"<h3>([^<]*)</h3>", dom) == ["Quarterfinals", "Semifinals", "Final"]
+    # Each side: the Player and their Rating, their deck, their record and the games they won, all after that Match.
+    sides = [side for round_ in rc["rounds"] for match in round_ for side in match]
+    assert bracket_sides(dom) == [f"{s['name']} ({s['rating']}) {s['deck']} {s['record']} {s['games']}" for s in sides]
+    assert dom.count('<div class="side won">') == 7
+    # The trophy once, beside the Winner in the Final.
+    assert dom.count('class="trophy"') == 1
+    final = re.search(r'<h3>Final</h3>.*', dom, flags=re.S).group(0)
+    assert re.search(r'<div class="side won"><div class="body"><div class="who"><span class="trophy"', final)
+    # A line and its arrowhead into each slot of the Semifinals and the Final.
+    lines = re.search(r'<svg class="lines">.*?</svg>', dom, flags=re.S).group(0)
+    assert len(re.findall(r'<path d="M', lines)) == 6 and lines.count('<path class="head"') == 6
+    assert re.search(r'<p class="note" id="reconstructed-note" hidden="">', dom)
+
+
+def test_a_top_8_melee_lost_reads_reconstructed_with_no_game_scores(rendered):
+    dom = rendered("top8.html#3")
+
+    assert text(re.search(r'<h1 id="rc-name">.*?</h1>', dom, flags=re.S).group(0)) == "RC Cycle 3: Sydney 2023"
+    assert all(side.endswith(" -") for side in bracket_sides(dom))
+    note = re.search(r'<p class="note" id="reconstructed-note"[^>]*>(.*?)</p>', dom, flags=re.S)
+    assert "hidden" not in note.group(0).split(">")[0]
+    assert note.group(1) == "Reconstructed: a playoff Match Melee lost, rebuilt from the standings, so it has no game score."
