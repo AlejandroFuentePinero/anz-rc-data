@@ -1,7 +1,8 @@
-// Player search: finds a Player by Display Name or Melee username and links each one found to `href(player)`.
+// Player search: finds a Player by Display Name or Melee username and links each one found to `href(player)`; `only`
+// narrows it to some Players (the Leaderboard's lookup, to those ranked in its view).
 const playersReady = fetch("data/players.json").then((response) => response.json());
 
-function playerSearch(input, results, href) {
+function playerSearch(input, results, href, only = () => true) {
   playersReady.then((players) => {
     input.addEventListener("input", () => {
       const query = input.value.trim().toLowerCase();
@@ -16,7 +17,7 @@ function playerSearch(input, results, href) {
         }));
       const found = players
         .map((player) => [closeness(player), player])
-        .filter(([rank]) => rank < 3)
+        .filter(([rank, player]) => rank < 3 && only(player))
         .sort(([a, x], [b, y]) => a - b || x.name.localeCompare(y.name))
         .map(([, player]) => player)
         .slice(0, 20);

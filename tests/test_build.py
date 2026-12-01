@@ -891,7 +891,7 @@ def test_each_rc_gives_the_ratings_of_its_typical_player_its_top_10_percent_and_
     assert bundle.rcs()[0]["field_rating"] == {"median": 1500, "top_10": 1513, "highest": 1518}
 
 
-# The Leaderboard (issue #9): the top 50 eligible Players in Global and each shipped Format.
+# The Leaderboard (issue #9): every eligible Player in Global and each shipped Format; the page shows the top 50.
 
 
 def test_the_leaderboard_ranks_only_players_eligible_in_the_view_by_rating(tmp_path):
@@ -923,11 +923,12 @@ def test_a_leaderboard_row_carries_the_players_rating_record_and_finishes_in_the
         "finals": 1,
         "best_finish": "Winner",
         "last_rc": 3,
+        "change": bundle.card("ana")["rcs"][2]["rating_end"]["Global"] - bundle.card("ana")["rcs"][2]["rating_start"]["Global"],
     }
     assert bundle.leaderboard()["Pioneer"]["players"] == []  # two Pioneer RCs
 
 
-def test_the_leaderboard_shows_the_top_50_of_more_eligible_players(tmp_path):
+def test_the_leaderboard_holds_every_eligible_player_however_many_in_rank_order(tmp_path):
     # 60 Players at three Modern RCs, each RC the even-numbered Player beating the next: 30 winners above 30 losers.
     field_ = [(f"p{n:02}", f"Player {n:02}") for n in range(60)]
     matches = [played(field_[n], field_[n + 1], 2, 0) for n in range(0, 60, 2)]
@@ -935,14 +936,31 @@ def test_the_leaderboard_shows_the_top_50_of_more_eligible_players(tmp_path):
     bundle = run_build(tmp_path, [(cycle, "Modern", [(SWISS, matches)], standings) for cycle in (1, 2, 3)])
 
     rows = bundle.leaderboard()["Global"]["players"]
-    assert len(rows) == 50
-    assert {row["slug"] for row in rows} >= {f"p{n:02}" for n in range(0, 60, 2)}
-    assert [row["rank"] for row in rows] == [1] * 30 + [31] * 20  # tied Players share a rank
+    assert len(rows) == 60
+    assert [row["slug"] for row in rows[:30]] == [f"p{n:02}" for n in range(0, 60, 2)]
+    assert [row["rank"] for row in rows] == [1] * 30 + [31] * 30  # tied Players share a rank
 
 
-def test_each_leaderboard_view_counts_every_ranked_player_beyond_the_top_50(tmp_path):
+def test_each_row_carries_its_rating_change_at_the_views_latest_rc_or_none_if_the_player_missed_it(tmp_path):
+    bundle = run_build(tmp_path, three_pioneer_rcs_and_a_modern_one())
+
+    def change(slug, cycle, view):
+        rc = next(rc for rc in bundle.card(slug)["rcs"] if rc["cycle"] == cycle)
+        return rc["rating_end"][view] - rc["rating_start"][view]
+
+    boards = bundle.leaderboard()
+    # Global's latest RC is the Modern Cycle 4, which Cal missed; Pioneer's is Cycle 3, which all three played.
+    assert (boards["Global"]["latest"], boards["Pioneer"]["latest"]) == (4, 3)
+    assert {row["slug"]: row["change"] for row in boards["Global"]["players"]} == {
+        "ana": change("ana", 4, "Global"), "ben": change("ben", 4, "Global"), "cal": None}
+    assert {row["slug"]: row["change"] for row in boards["Pioneer"]["players"]} == {
+        slug: change(slug, 3, "Pioneer") for slug in ("ana", "ben", "cal")}
+    assert change("ana", 4, "Global") > 0 > change("ben", 4, "Global")
+
+
+def test_each_leaderboard_view_counts_every_ranked_player(tmp_path):
     # Issue #12: the Leaderboard's note says how many Players are ranked in its view. 60 Players at three Modern RCs:
-    # all 60 are ranked in Global and Modern though 50 are shown.
+    # all 60 are ranked in Global and Modern, though the page shows 50.
     field_ = [(f"p{n:02}", f"Player {n:02}") for n in range(60)]
     matches = [played(field_[n], field_[n + 1], 2, 0) for n in range(0, 60, 2)]
     standings = [standing(rank, who) for rank, who in enumerate(field_, start=1)]

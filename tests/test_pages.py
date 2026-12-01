@@ -162,6 +162,28 @@ def test_the_leaderboard_says_how_many_players_are_ranked_in_its_view(rendered):
     first = text(re.search(r'<tbody id="rows">\s*<tr>.*?</tr>', everyone, flags=re.S).group(0))
     assert first.startswith(f"1 {top['name']} {top['rating']} {top['peak']} {top['record']} ")
     assert f'<span class="whole">{top["record"]}</span>' in everyone
+    # The top 50 of every ranked Player, Last RC beside the change at the view's latest RC.
+    assert len(rows(everyone, "rows")) == 50 < BUNDLE["Global"]["ranked"]
+    assert headers(everyone, 'class="sortable')[-2:] == ["Last RC", f"Change at RC {BUNDLE['Global']['latest']}"]
+    assert headers(standard, 'class="sortable')[-1] == f"Change at RC {BUNDLE['Standard']['latest']}"
+    change = top["change"]
+    assert first.endswith(f"{top['last_rc']} {'+' if change > 0 else '−' if change < 0 else ''}{abs(change)}")
+    missed = next(row for row in BUNDLE["Global"]["players"][:50] if row["change"] is None)
+    assert any(row.startswith(f"{missed['rank']} {missed['name']} ") and row.endswith(f"{missed['last_rc']} -") for row in rows(everyone, "rows"))
+
+
+def test_find_your_place_shows_a_player_with_the_five_above_and_below_them_and_no_more(rendered):
+    board = BUNDLE["Global"]["players"]
+    at = next(n for n, row in enumerate(board) if row["slug"] == "mtgbentcard")
+    dom = rendered("leaderboard.html#Global/mtgbentcard")
+
+    shown = rows(dom, "rows")
+    assert [row.split()[0] for row in shown] == [str(row["rank"]) for row in board[at - 5:at + 6]]
+    assert re.findall(r'<tr class="found">.*?<a href="player\.html#([^"]+)"', dom, flags=re.S) == ["mtgbentcard"]
+    assert re.search(r'<a id="back" href="#">Back to the top 50</a>', dom)
+    assert re.search(r'<a id="back"[^>]*hidden', rendered("leaderboard.html"))
+    # The top of the board: no Players above, five below.
+    assert len(rows(rendered(f"leaderboard.html#Global/{board[0]['slug']}"), "rows")) == 6
 
 
 def test_the_player_card_heads_its_name_with_the_anz_rank_and_reads_its_tables_to_the_pick(rendered):

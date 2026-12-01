@@ -420,24 +420,28 @@ def _top_8(rc_rows: list[dict], cards: dict[str, dict], history: list[dict], mel
     return brackets
 
 
-TOP = 50  # the Players a Leaderboard shows
-
-
 def _leaderboard(cards: dict[str, dict]) -> dict[str, dict]:
-    """In Global and each shipped Format anyone played: how many Players are ranked, and the top of them by Rating,
-    ties in name order."""
+    """In Global and each shipped Format anyone played: every ranked Player by Rating, ties in name order, with their
+    Rating change at the view's latest RC (none for a Player who missed it). The page shows the top 50, and the rest
+    only around a Player looked up, so every row ships."""
     played = {view for player in cards.values() for view in player["summary"]}
     boards = {}
     for view in ["Global", *sorted(ratings.FORMAT_RATINGS & played)]:
+        def in_view(rc: dict) -> bool:
+            return view in ("Global", rc["format"])
+
+        latest = max(rc["cycle"] for player in cards.values() for rc in player["rcs"] if in_view(rc))
         ranked = [player for player in cards.values() if player["summary"].get(view, {}).get("rank")]
         ranked.sort(key=lambda player: (player["summary"][view]["rank"], player["name"]))
-        boards[view] = {"ranked": len(ranked), "players": []}
-        for player in ranked[:TOP]:
+        boards[view] = {"ranked": len(ranked), "latest": latest, "players": []}
+        for player in ranked:
             summary, rating = player["summary"][view], player["ratings"][view]
+            there = next((rc for rc in player["rcs"] if rc["cycle"] == latest), None)
             boards[view]["players"].append(
                 {"rank": summary["rank"], "slug": player["slug"], "name": player["name"], "rating": rating["rating"], "peak": rating["peak"]}
                 | {key: summary[key] for key in ("record", "win_rate", "rcs", "top_8s", "finals", "best_finish")}
-                | {"last_rc": max(rc["cycle"] for rc in player["rcs"] if view in ("Global", rc["format"]))}
+                | {"last_rc": max(rc["cycle"] for rc in player["rcs"] if in_view(rc)),
+                   "change": there and there["rating_end"][view] - there["rating_start"][view]}
             )
     return boards
 

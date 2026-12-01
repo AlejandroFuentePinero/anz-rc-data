@@ -26,10 +26,15 @@
 <main>
 <h1>Leaderboard</h1>
 <div class="formats" id="formats"></div>
+<!-- Find your place: one Player's row with the five above and below, never the rest of the field. -->
+<div class="find">
+<div class="search"><input id="place" type="search" placeholder="Find your place" autocomplete="off"><ul id="place-results"></ul></div>
+<a id="back" hidden>Back to the top 50</a>
+</div>
 
 <section class="panel">
 <div class="scroll">
-<table class="sortable">
+<table class="sortable leaderboard">
   <thead><tr id="columns"></tr></thead>
   <tbody id="rows"></tbody>
 </table>
@@ -43,9 +48,13 @@
 <script src="search.js"></script>
 <script>
 const VIEWS = ["Global", "Pioneer", "Standard", "Modern"];
+const TOP = 50;  // the Players the board shows; the rest only around a Player looked up
+const AROUND = 5;  // the Players shown above and below one looked up
 const TIERS = ["Winner", "Runner-up", "Top 4", "Top 8"];
 // Best Finish in order: the Top 8 tiers, then the ordinals by rank.
 const finishOrder = (finish) => (finish == null ? Infinity : TIERS.includes(finish) ? TIERS.indexOf(finish) : 8 + parseInt(finish, 10));
+// Ratings come whole from the bundle; a change reads with its sign, as on the Player card.
+const signed = (change) => (change > 0 ? "+" : change < 0 ? "−" : "") + Math.abs(change);
 
 // Each column: its heading, how a row shows in it, the value it sorts on, and whether its first click sorts high first.
 const COLUMNS = [
@@ -60,6 +69,8 @@ const COLUMNS = [
   { name: "Finals", show: (row) => row.finals, key: (row) => row.finals, num: true, high: true },
   { name: "Best Finish", show: (row) => row.best_finish ?? "-", key: (row) => finishOrder(row.best_finish) },
   { name: "Last RC", show: (row) => row.last_rc, key: (row) => row.last_rc, num: true, high: true },
+  // Headed by the view's latest RC ("Change at RC 13"); a Player who missed it reads -.
+  { name: "Change", show: (row) => (row.change == null ? "-" : signed(row.change)), key: (row) => row.change ?? -Infinity, num: true, high: true },
 ];
 
 function link(row) {
@@ -72,16 +83,21 @@ function link(row) {
 let boards = null;
 let sort = { column: "Rank", high: false };
 
+// The address: the view (#Pioneer; nothing for All), then a Player looked up in it (#Pioneer/slug, #Global/slug).
+function fromHash() {
+  const [asked, place] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const view = VIEWS.includes(asked) && asked in boards ? asked : "Global";
+  return { view, place: boards[view].players.some((row) => row.slug === place) ? place : null };
+}
+
 function show() {
-  const views = VIEWS.filter((view) => view in boards);
-  const asked = decodeURIComponent(location.hash.slice(1));
-  const view = views.includes(asked) ? asked : "Global";
-  const rows = boards[view].players;
-  document.getElementById("ranked").textContent = `${boards[view].ranked} Players are ranked in ${viewName(view)}.`;
+  const { view, place } = fromHash();
+  const board = boards[view];
+  document.getElementById("ranked").textContent = `${board.ranked} Players are ranked in ${viewName(view)}.`;
   document.title = view === "Global" ? "Leaderboard" : `${view} Leaderboard`;
 
   const formats = document.getElementById("formats");
-  formats.replaceChildren(...views.map((name) => {
+  formats.replaceChildren(...VIEWS.filter((name) => name in boards).map((name) => {
     const a = document.createElement("a");
     a.href = name === "Global" ? "#" : `#${name}`;
     a.textContent = viewName(name);
@@ -92,27 +108,40 @@ function show() {
   const header = document.getElementById("columns");
   header.replaceChildren(...COLUMNS.map((column) => {
     const th = document.createElement("th");
-    th.append(whole(column.name));
+    th.append(whole(column.name === "Change" ? `Change at RC ${board.latest}` : column.name));
     if (column.num) th.className = "num";
     if (column.name === sort.column) th.setAttribute("aria-sort", sort.high ? "descending" : "ascending");
     th.addEventListener("click", () => {
       sort = sort.column === column.name ? { column: column.name, high: !sort.high } : { column: column.name, high: !!column.high };
-      show();
+      // Sorting is of the top 50, so a heading clicked beside a Player looked up goes back to them.
+      if (place) location.hash = view === "Global" ? "" : view;
+      else show();
     });
     return th;
   }));
 
-  // Ties keep the Leaderboard's own order, by rank.
-  const by = COLUMNS.find((column) => column.name === sort.column).key;
-  const sorted = [...rows].sort((a, b) => {
-    const [x, y] = [by(a), by(b)];
-    const order = x < y ? -1 : x > y ? 1 : 0;
-    return (sort.high ? -order : order) || a.rank - b.rank;
-  });
+  // The top 50, sorted among themselves; or a Player looked up, with the five above and below them by Rank.
+  let rows;
+  if (place) {
+    const at = board.players.findIndex((row) => row.slug === place);
+    rows = board.players.slice(Math.max(0, at - AROUND), at + AROUND + 1);
+  } else {
+    const by = COLUMNS.find((column) => column.name === sort.column).key;
+    // Ties keep the Leaderboard's own order, by rank.
+    rows = board.players.slice(0, TOP).sort((a, b) => {
+      const [x, y] = [by(a), by(b)];
+      const order = x < y ? -1 : x > y ? 1 : 0;
+      return (sort.high ? -order : order) || a.rank - b.rank;
+    });
+  }
+  const back = document.getElementById("back");
+  back.hidden = !place;
+  back.href = view === "Global" ? "#" : `#${view}`;
   const body = document.getElementById("rows");
   body.replaceChildren();
-  for (const row of sorted) {
+  for (const row of rows) {
     const tr = body.insertRow();
+    if (row.slug === place) tr.className = "found";
     for (const column of COLUMNS) {
       const cell = tr.insertCell();
       const value = column.show(row);
@@ -120,12 +149,19 @@ function show() {
       if (column.num) cell.className = "num";
     }
   }
+  const input = document.getElementById("place");
+  input.value = "";
+  document.getElementById("place-results").replaceChildren();
 }
 
 fetch("data/leaderboard.json")
   .then((response) => response.json())
   .then((loaded) => {
     boards = loaded;
+    // Find your place searches the Players ranked in the view shown.
+    playerSearch(document.getElementById("place"), document.getElementById("place-results"),
+      (player) => `#${fromHash().view}/${player.slug}`,
+      (player) => boards[fromHash().view].players.some((row) => row.slug === player.slug));
     window.addEventListener("hashchange", show);
     show();
   });
