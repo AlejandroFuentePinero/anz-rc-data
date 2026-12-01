@@ -66,3 +66,11 @@ document.addEventListener("mousemove", (event) => {
   tip.style.left = `${Math.min(event.clientX + 12, innerWidth - tip.offsetWidth - 8)}px`;
   tip.style.top = `${event.clientY + 16}px`;
 });
+
+// The header's height while it stays at the top, for what stays in view under it as the page scrolls (the Leaderboard's
+// headings): it wraps to more rows on a narrow window, and on a phone it scrolls away, so it counts nothing.
+const siteHeader = document.querySelector("header.site");
+new ResizeObserver(() => {
+  const pinned = getComputedStyle(siteHeader).position === "sticky";
+  document.documentElement.style.setProperty("--header-height", `${pinned ? siteHeader.offsetHeight : 0}px`);
+}).observe(siteHeader);
