@@ -45,7 +45,7 @@ So K and the scale are pinned by the data, not assumed. Test: tests/test_mtgelo_
 Each mtgeloproject row was found among Melee's Matches by RC, round and table, and compared with what the build rates.
 
 - Every Match mtgeloproject rates, the build rates with the same result, and every Match the build rates (8,140), mtgeloproject records. The exceptions are the 2 below, listed in the test, so any new difference fails it.
-- The 17 playoff Matches Melee lost and the build rebuilds (Cycles 3 and 4 entirely, the finals of Cycles 7, 8 and 10) have the same pairings and the same winners in mtgeloproject's record.
+- The 17 playoff Matches Melee lost and the build rebuilds (Cycles 3 and 4 entirely, the finals of Cycles 7, 8 and 10) have the same pairings and the same winners in mtgeloproject's record. Their game scores, which Melee lacks, are taken from that record (the owner's ruling, 2026-12-01): wherever both hold a playoff score, every round's scores agree.
 - Both records name the same 49 Matches as Intentional Draws. Melee records every 0-0-3 alike ("0-0-3 Draw"); the rule (last two Swiss rounds, tables 1 to 8) gives 48 of them, and the curation file names the 49th (Cycle 5 round 9 table 37, two Players on 12 points in the last round). Every other 0-0-3, five of them in rounds 1 to 3 and three later but off the top tables (tables 11, 57 and 58), is a played draw in both.
 - Every mtgeloproject person is one Player here, and every Player one person there, but for three noted below.
 

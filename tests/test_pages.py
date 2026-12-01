@@ -220,8 +220,8 @@ def test_a_player_below_the_cutoff_reads_not_ranked(rendered):
 
 
 def test_compare_players_heads_each_match_table_against_its_player_with_the_record_or_never_met(rendered):
-    # James Drake drew Christopher Tong intentionally in Round 8 of Cycle 10 and beat him in its Final; he never met
-    # Logan Boyd.
+    # James Drake drew Christopher Tong intentionally in Round 8 of Cycle 10 and beat him in its Final, a Match Melee
+    # lost whose score mtgeloproject recorded; he never met Logan Boyd.
     dom = rendered("player.html#jamesdrake/christong0203/nkt")
     compare = section(dom, "compare-panel")
     against = re.search(r'<div class="matches" id="against">.*', compare, flags=re.S).group(0)
@@ -231,7 +231,7 @@ def test_compare_players_heads_each_match_table_against_its_player_with_the_reco
         "Against Christopher Tong 1-0-1", "Against Logan Boyd Never met"]
     assert headers(against, "") == ["RC Cycle", "Format", "Round", "James Drake's deck", "Christopher Tong's deck", "Result"]
     assert "10 Modern 8 Ruby Storm Esper Goryo's Vengeance ID (0-0-3)" in seen
-    assert "10 Modern Final Ruby Storm Esper Goryo's Vengeance Won (reconstructed)" in seen
+    assert "10 Modern Final Ruby Storm Esper Goryo's Vengeance Won (2-0-0)" in seen
     assert "playoff" not in seen
     assert "Each row's W-L-D against each column" not in text(dom)  # no matrix
     assert headers(compare, 'id="compared-summary-table"')[0] == "Player"
@@ -297,11 +297,12 @@ def test_the_top_8_opens_on_the_latest_rc_and_draws_its_bracket_from_the_bundle(
     assert re.search(r'<p class="note" id="reconstructed-note" hidden="">', dom)
 
 
-def test_a_top_8_melee_lost_reads_reconstructed_with_no_game_scores(rendered):
+def test_a_top_8_melee_lost_reads_the_game_scores_mtgeloproject_recorded(rendered):
     dom = rendered("top8.html#3")
+    rc = next(rc for rc in TOP_8 if rc["cycle"] == 3)
 
     assert text(re.search(r'<h1 id="rc-name">.*?</h1>', dom, flags=re.S).group(0)) == "RC Cycle 3: Sydney 2023"
-    assert all(side.endswith(" -") for side in bracket_sides(dom))
-    note = re.search(r'<p class="note" id="reconstructed-note"[^>]*>(.*?)</p>', dom, flags=re.S)
-    assert "hidden" not in note.group(0).split(">")[0]
-    assert note.group(1) == "Reconstructed: a playoff Match Melee lost, rebuilt from the standings, so it has no game score."
+    games = [side["games"] for round_ in rc["rounds"] for match in round_ for side in match]
+    assert None not in games
+    assert [side.rsplit(" ", 1)[1] for side in bracket_sides(dom)] == [str(n) for n in games]
+    assert re.search(r'<p class="note" id="reconstructed-note" hidden="">', dom)

@@ -4,6 +4,7 @@ mtgeloproject keeps every RC since 2022, ANZ ones included, and its public API g
 their rating before and after and the opponent's rating before. Starting from one ANZ Player, the crawl follows
 opponents through the ANZ RCs only, one request at a time with a delay, skipping anyone already stored. Each response
 is kept as sent, in data/mtgeloproject/<person id>.json, and the RC codes in events.json.
+The build also takes from it the game scores of the playoff Matches Melee lost.
 """
 
 import json

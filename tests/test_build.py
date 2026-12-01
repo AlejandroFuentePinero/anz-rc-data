@@ -102,8 +102,10 @@ class Bundle:
         return json.loads((self.folder / "top8.json").read_text())
 
 
-def run_build(tmp_path, rcs, curation=""):
-    """Build from RCs given as (cycle, format, rounds, final standings[, end-of-Swiss standings]); Melee IDs are made up."""
+def run_build(tmp_path, rcs, curation="", mtgelo=None):
+    """Build from RCs given as (cycle, format, rounds, final standings[, end-of-Swiss standings]); Melee IDs are made up.
+
+    mtgelo is mtgeloproject's record as {person: {RC code: rows}}, its RC codes given as cy<cycle>."""
     raw = tmp_path / "raw"
     lines = ["cycle,melee_id,format,city,start_date"]
     for cycle, format_, rounds, final, *swiss in rcs:
@@ -114,7 +116,14 @@ def run_build(tmp_path, rcs, curation=""):
     rc_list.write_text("\n".join(lines) + "\n")
     curation_file = tmp_path / "curation.toml"
     curation_file.write_text(curation)
-    build(raw, rc_list, curation_file, tmp_path / "bundle")
+    oracle = None
+    if mtgelo is not None:
+        oracle = tmp_path / "mtgelo"
+        oracle.mkdir()
+        (oracle / "events.json").write_text(json.dumps({f"cy{cycle}": 1000 + cycle for cycle, *_ in rcs}))
+        for person, record in mtgelo.items():
+            (oracle / f"{person}.json").write_text(json.dumps(record))
+    build(raw, rc_list, curation_file, tmp_path / "bundle", oracle=oracle)
     return Bundle(tmp_path / "bundle")
 
 
@@ -333,6 +342,37 @@ def test_a_final_melee_lost_is_rebuilt_as_rank_1_beating_rank_2_with_no_game_sco
     assert winner["rcs"][0]["record"] == "3-1-0"
     assert runner_up["rcs"][0]["record"] == "3-1-0"
     assert (winner["rcs"][0]["finish"], runner_up["rcs"][0]["finish"]) == ("Winner", "Runner-up")
+
+
+def test_a_rebuilt_match_takes_its_game_score_from_mtgeloprojects_record_of_it(tmp_path):
+    # The final Melee lost, as in Cycles 7, 8 and 10, which mtgeloproject recorded 2-0 (the owner's ruling, 2026-12-01).
+    # Its people are known as Players by their Swiss rows: the side at their table whose game wins are their own.
+    p = {n: (f"p{n}", f"Player {n}") for n in range(1, 9)}
+    rounds = [
+        (SWISS, [played(p[1], p[2], 2, 0, table=1), played(p[4], p[3], 2, 1, table=2), played(p[5], p[6], 2, 0, table=3),
+                 played(p[7], p[8], 2, 0, table=4)]),
+        (PLAYOFFS, [played(p[1], p[8], 2, 0), played(p[4], p[5], 2, 1), played(p[2], p[7], 2, 0), played(p[3], p[6], 2, 0)]),
+        (PLAYOFFS, [played(p[1], p[4], 0, 2), played(p[2], p[3], 1, 2)]),
+        (PLAYOFFS, []),
+    ]
+    final = [standing(rank, p[n]) for rank, n in enumerate([4, 3, 1, 2, 5, 6, 7, 8], start=1)]
+    seeds = [standing(n, p[n]) for n in range(1, 9)]
+
+    def row(round_, table, result, opponent):
+        return {"round": round_, "table": table, "result": result, "opp_data": {"id": opponent}}
+
+    mtgelo = {
+        "x4": {"cy1": [row("1", 2, "Won 2-1", "x3"), row("F", None, "Won 2-0", "x3")]},
+        "x3": {"cy1": [row("1", 2, "Lost 1-2", "x4"), row("F", None, "Lost 0-2", "x4")]},
+    }
+
+    bundle = run_build(tmp_path, [(1, "Modern", rounds, final, seeds)], mtgelo=mtgelo)
+
+    for slug, result, games in (("p4", "Win", "2-0-0"), ("p3", "Loss", "0-2-0")):
+        match = bundle.card(slug)["matches"][-1]
+        assert (match["round"], match["result"], match["games"], match["reconstructed"]) == ("Final", result, games, False)
+    assert [(side["slug"], side["games"]) for side in bundle.top_8()[0]["rounds"][-1][0]] == [("p4", 2), ("p3", 0)]
+    assert bundle.card("p4")["rcs"][0]["record"] == "4-0-0"
 
 
 def test_a_bracket_melee_holds_no_matches_for_is_rebuilt_from_end_of_swiss_seeding_and_the_final_standings(tmp_path):

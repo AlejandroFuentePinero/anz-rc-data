@@ -6,7 +6,7 @@ import shutil
 import statistics
 from pathlib import Path
 
-from anzrc import identity, ratings, rcs
+from anzrc import identity, mtgelo, ratings, rcs
 from anzrc.melee import round_ids
 
 BUNDLE = Path("site/data")
@@ -128,6 +128,43 @@ def _rebuild_playoffs(rc: dict, swiss_standings: list[dict]) -> None:
         pairs = list(zip(winners[::2], winners[1::2]))
 
 
+def _rebuilt_games(loaded: list[dict], oracle: Path | None) -> dict[tuple[int, str, str, str], str]:
+    """The game scores of the playoff Matches Melee lost, from mtgeloproject's record of them (the owner's ruling,
+    2026-12-01), as (Cycle, round, username, opponent's username) -> the Player's own W-L-D.
+
+    A person there is known as a Melee account by a decided Swiss row: the side of the Match at that round and table
+    whose game wins are the person's own. A Match mtgeloproject has not recorded keeps no score.
+    """
+    rebuilt = {rc["melee_id"]: rc for rc in loaded if any(m.get("Reconstructed") for r in rc["rounds"] for m in r["matches"])}
+    if oracle is None or not rebuilt:
+        return {}
+    cycle_of = {code: rebuilt[melee_id]["cycle"] for code, melee_id in json.loads((oracle / "events.json").read_text()).items() if melee_id in rebuilt}
+    tables = {(rc["cycle"], r["name"], m.get("TableNumber")): m["Competitors"] for rc in rebuilt.values() for r in rc["rounds"] for m in r["matches"]}
+    account, playoff_rows = {}, []
+    for path in oracle.glob("*.json"):
+        if path.name == "events.json":
+            continue
+        for code, rows in json.loads(path.read_text()).items():
+            for row in rows if code in cycle_of else []:
+                result, *score = row["result"].split()
+                if result not in ("Won", "Lost"):
+                    continue
+                own, other = score[0].split("-")
+                if row["round"] in ("Q", "S", "F"):
+                    playoff_rows.append((cycle_of[code], path.stem, row, f"{own}-{other}-0"))
+                    continue
+                sides = tables.get((cycle_of[code], f"Round {row['round']}", row["table"]), [])
+                mine = [side for side in sides if (side["GameWins"] or 0) == int(own)]
+                if len(sides) == 2 and len(mine) == 1:
+                    account[cycle_of[code], path.stem] = _username(mine[0])
+    games = {}
+    for cycle, person, row, score in playoff_rows:
+        me, them = account.get((cycle, person)), account.get((cycle, row["opp_data"]["id"]))
+        if me and them:
+            games[cycle, PLAYOFF_ROUNDS["QSF".index(row["round"])], me, them] = score
+    return games
+
+
 def _load(raw: Path, rc_list: Path) -> list[dict]:
     """Every RC with its rounds, Matches and final standings, as Melee shapes."""
     loaded = []
@@ -158,9 +195,10 @@ def _accounts(loaded: list[dict]) -> dict[str, dict]:
     return accounts
 
 
-def replayed(raw: Path, rc_list: Path, curation: Path) -> tuple[list[dict], dict[str, dict], list[dict]]:
+def replayed(raw: Path, rc_list: Path, curation: Path, oracle: Path | None = None) -> tuple[list[dict], dict[str, dict], list[dict]]:
     """The RC table, every Player's card, and each RC's rated Matches round by round, as the Ratings replay them."""
     loaded = _load(raw, rc_list)
+    rebuilt_games = _rebuilt_games(loaded, oracle)
     curated = identity.load_curation(curation)
     players = identity.players(_accounts(loaded), curated)
     # 0-0-3s the curation calls Intentional Draws outside the late top tables, each to be found among the Matches.
@@ -213,6 +251,8 @@ def replayed(raw: Path, rc_list: Path, curation: Path) -> tuple[list[dict], dict
                     rc_players.setdefault(_username(me), {"entry": me, "rank": None, "decklists": me["Decklists"]})
                     them = next((side for side in sides if side is not me), None)
                     opponent = card(them) if them else None
+                    if match.get("Reconstructed"):
+                        games = rebuilt_games.get((rc["cycle"], round_["name"], _username(me), _username(them)))
                     # The opponent's Ratings as the round started, in Global and in the RC's Format as its card shows them.
                     opponent_rating = opponent and {
                         view: _whole(views.get(source, {}).get(opponent["slug"], ratings.START)) for view, source in view_sources
@@ -237,7 +277,8 @@ def replayed(raw: Path, rc_list: Path, curation: Path) -> tuple[list[dict], dict
                             "opponent": opponent and {"slug": opponent["slug"], "name": opponent["name"]},
                             "result": result,
                             "games": games,
-                            "reconstructed": match.get("Reconstructed", False),
+                            # Rebuilt from the standings with no record of its games anywhere.
+                            "reconstructed": match.get("Reconstructed", False) and games is None,
                             "opponent_rating": opponent_rating,
                             "change": change,
                             "rating_after": rating_after,
@@ -358,8 +399,8 @@ def _rank(cards: dict[str, dict], exact: dict[tuple[str, str], float]) -> None:
             summary["rank"] = 1 + sum(other > mine for other in eligible) if summary["rcs"] >= ratings.CUTOFF else None
 
 
-def build(raw: Path, rc_list: Path, curation: Path, out: Path) -> None:
-    rc_rows, cards, history = replayed(raw, rc_list, curation)
+def build(raw: Path, rc_list: Path, curation: Path, out: Path, oracle: Path | None = None) -> None:
+    rc_rows, cards, history = replayed(raw, rc_list, curation, oracle)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "rcs.json").write_text(json.dumps(rc_rows, indent=1) + "\n")
@@ -538,4 +579,4 @@ def _community(rc_rows: list[dict], cards: dict[str, dict]) -> dict:
 
 
 def main() -> None:
-    build(rcs.RAW, rcs.RC_LIST, CURATION, BUNDLE)
+    build(rcs.RAW, rcs.RC_LIST, CURATION, BUNDLE, mtgelo.ORACLE)

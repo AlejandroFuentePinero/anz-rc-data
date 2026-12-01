@@ -8,7 +8,7 @@ from pathlib import Path
 
 from independent_replay import replay
 
-from anzrc import build, rcs
+from anzrc import build, mtgelo, rcs
 
 BUNDLE = Path("site/data")
 PLAYOFF_ORDER = {"Quarterfinal": 1, "Semifinal": 2, "Final": 3}
@@ -28,7 +28,7 @@ def cards(bundle: Path) -> dict[str, dict]:
 
 
 def test_the_shipped_bundle_is_what_the_build_makes_from_the_raw_files_today(tmp_path):
-    build.build(rcs.RAW, rcs.RC_LIST, build.CURATION, tmp_path)
+    build.build(rcs.RAW, rcs.RC_LIST, build.CURATION, tmp_path, mtgelo.ORACLE)
 
     built = {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*.json")}
     shipped = {p.relative_to(BUNDLE): p.read_bytes() for p in BUNDLE.rglob("*.json")}
