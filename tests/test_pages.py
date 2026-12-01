@@ -166,10 +166,12 @@ def test_the_leaderboard_says_how_many_players_are_ranked_in_its_view(rendered):
     assert len(rows(everyone, "rows")) == 50 < BUNDLE["Global"]["ranked"]
     assert headers(everyone, 'class="sortable')[-2:] == ["Last RC", f"Change at RC {BUNDLE['Global']['latest']}"]
     assert headers(standard, 'class="sortable')[-1] == f"Change at RC {BUNDLE['Standard']['latest']}"
-    change = top["change"]
-    assert first.endswith(f"{top['last_rc']} {'+' if change > 0 else '−' if change < 0 else ''}{abs(change)}")
-    missed = next(row for row in BUNDLE["Global"]["players"][:50] if row["change"] is None)
-    assert any(row.startswith(f"{missed['rank']} {missed['name']} ") and row.endswith(f"{missed['last_rc']} -") for row in rows(everyone, "rows"))
+    # Each row ends on its Last RC and its change, signed, or - for a Player who missed the latest RC.
+    def said(change):
+        return "-" if change is None else f"{'+' if change > 0 else '−' if change < 0 else ''}{abs(change)}"
+
+    assert [row.split()[-2:] for row in rows(everyone, "rows")] == [
+        [str(row["last_rc"]), said(row["change"])] for row in BUNDLE["Global"]["players"][:50]]
 
 
 def test_find_your_place_shows_a_player_with_the_five_above_and_below_them_and_no_more(rendered):
@@ -273,7 +275,7 @@ def test_the_top_8_opens_on_the_latest_rc_and_draws_its_bracket_from_the_bundle(
     dom = rendered("top8.html")
     rc = TOP_8[-1]
 
-    assert text(re.search(r'<h1 id="rc-name">.*?</h1>', dom, flags=re.S).group(0)) == f"RC Cycle {rc['cycle']}: Sydney 2026"
+    assert text(re.search(r'<h1 id="rc-name">.*?</h1>', dom, flags=re.S).group(0)) == f"RC Cycle {rc['cycle']}: {rc['city']} {rc['date'][:4]}"
     facts = re.search(r'<p class="rc-facts" id="rc-facts">.*?</p>', dom, flags=re.S).group(0)
     assert text(facts) == f"{rc['format']} · {rc['field_size']} Players · Full standings on Melee"
     assert f'href="{rc["standings"]}"' in facts
