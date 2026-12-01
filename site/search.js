@@ -33,6 +33,20 @@ function playerSearch(input, results, href, only = () => true) {
         results.append(item);
       }
     });
+    // The keys: Down and Up move through the results, Enter opens the one marked, else the first.
+    input.addEventListener("keydown", (event) => {
+      const items = [...results.children];
+      if (!items.length || !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+      event.preventDefault();
+      const marked = items.findIndex((item) => item.classList.contains("marked"));
+      if (event.key === "Enter") {
+        items[Math.max(marked, 0)].querySelector("a").click();
+        return;
+      }
+      const next = (marked + (event.key === "ArrowDown" ? 1 : -1) + items.length + (marked < 0 && event.key === "ArrowUp" ? 1 : 0)) % items.length;
+      items.forEach((item, n) => item.classList.toggle("marked", n === next));
+      items[next].scrollIntoView({ block: "nearest" });
+    });
   });
 }
 

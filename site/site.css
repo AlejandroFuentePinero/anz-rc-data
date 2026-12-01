@@ -32,7 +32,7 @@ header.site .search { width: 300px; }
 .search ul:empty { display: none; }
 .search li { padding: 6px 12px; }
 .search li a { font-size: 16px; }
-.search li:hover { background: var(--hover); }
+.search li:hover, .search li.marked { background: var(--hover); }
 /* The site search opens over the page; the compare search's list stays in the pane, every result in view. */
 header .search ul { position: absolute; z-index: 30; top: 100%; left: 0; right: 0; max-height: 70vh; overflow-y: auto; box-shadow: 0 8px 24px rgba(20, 20, 19, 0.10); }
 
