@@ -243,7 +243,7 @@ def test_every_story_tile_names_its_episode_and_points_at_a_video_a_cover_and_th
     tiles = re.findall(r"<li>\s*<button[^>]*class=\"story\".*?</li>", dom, flags=re.S)
     names = {player["slug"]: player["name"] for player in json.loads((SITE / "data" / "players.json").read_text())}
 
-    assert [text(tile) for tile in tiles] == ["Episode 1 The Line Joel McAndrew", "Episode 2 Round One"]
+    assert [text(tile) for tile in tiles] == ["Episode 1 The Line Joel McAndrew", "Episode 2 Round One", "Episode 3 Every Match a Thread"]
     for tile in tiles:
         assert (SITE / re.search(r'data-video="([^"]+)"', tile).group(1)).is_file()
         assert (SITE / re.search(r'<img [^>]*src="([^"]+)"', tile).group(1)).is_file()
