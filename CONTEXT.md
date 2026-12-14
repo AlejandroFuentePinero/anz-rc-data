@@ -110,7 +110,7 @@ _Avoid_: Max Elo, best rating
 ### Surfaces
 
 **Overview**:
-The landing page, in tables with no plots, two columns stacked under 1100px: RC history (each RC's Winner and Runner-up, its Field Size and its field by Experience as bars in its row) beside What it takes to make Top 8, both under the Format buttons; then Top 8 rate by Experience beside Played every RC, both across every RC.
+The landing page, in tables with no plots, two columns stacked under 1400px: RC history (each RC's Winner and Runner-up, its Field Size and its field by Experience as bars in its row) beside What it takes to make Top 8, both under the Format buttons; then Top 8 rate by Experience beside Played every RC, both across every RC.
 _Avoid_: Community page
 
 **Played every RC**:

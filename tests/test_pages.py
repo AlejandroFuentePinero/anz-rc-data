@@ -49,6 +49,59 @@ def rendered():
     server.shutdown()
 
 
+@pytest.fixture(scope="module")
+def measured():
+    """Sizes a browser lays out, which the DOM alone never shows: the page loads in a frame of the given width, and
+    `measure(doc)`, a JavaScript function body, runs on its document until it returns something, which comes back as
+    JSON."""
+    harnesses = {}
+
+    class Harness(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=SITE, **kwargs)
+
+        def do_GET(self):
+            if self.path not in harnesses:
+                return super().do_GET()
+            body = harnesses[self.path].encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Harness)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def measure(page: str, width: int, js: str):
+        path = f"/__measure/{len(harnesses)}"
+        harnesses[path] = f"""<!doctype html><body style="margin:0">
+<iframe id="frame" src="/{page}" style="width:{width}px;height:1000px;border:0"></iframe>
+<script>
+const frame = document.getElementById("frame");
+const measure = (doc) => {{ {js} }};
+function poll() {{
+  let out = null;
+  try {{ out = measure(frame.contentDocument); }} catch (error) {{}}
+  if (out == null) return setTimeout(poll, 100);
+  const pre = document.createElement("pre");
+  pre.id = "measured";
+  pre.textContent = JSON.stringify(out);
+  document.body.append(pre);
+}}
+frame.onload = () => setTimeout(poll, 100);
+</script>"""
+        url = f"http://127.0.0.1:{server.server_port}{path}"
+        args = [CHROME, "--headless=new", "--disable-gpu", "--window-size=1500,1100", "--virtual-time-budget=10000", "--dump-dom", url]
+        dom = subprocess.run(args, capture_output=True, text=True, timeout=60, check=True).stdout
+        return json.loads(html.unescape(re.search(r'<pre id="measured">(.*?)</pre>', dom, flags=re.S).group(1)))
+
+    yield measure
+    server.shutdown()
+
+
 def text(dom: str) -> str:
     """What a reader sees: the DOM without scripts and tags, its whitespace collapsed."""
     dom = re.sub(r"<(script|style)\b.*?</\1>", " ", dom, flags=re.S)
@@ -148,6 +201,73 @@ def test_every_table_row_on_the_site_tints_under_the_pointer_from_one_rule_in_th
     assert "tr.rc:hover > td" not in css
     for page in SITE.glob("*.html"):
         assert "<style" not in page.read_text(), page.name
+
+
+def test_the_stylesheet_never_styles_a_bare_lines_class_since_plotly_wraps_every_chart_line_in_one():
+    css = (SITE / "site.css").read_text()
+
+    assert not re.search(r"(?<![\w-])\.lines(?![\w-])", css)
+
+
+def drawn(paths: str) -> str:
+    """How many of the paths `paths` selects show on screen, once the page has drawn any."""
+    return f"""
+  const paths = [...doc.querySelectorAll("{paths}")];
+  return paths.length ? paths.filter((path) => path.getBoundingClientRect().width > 0).length : null;
+"""
+
+
+@pytest.mark.parametrize("width", [390, 1100, 1400])
+def test_the_rating_chart_draws_the_players_line_and_the_three_reference_lines_at_every_width(measured, width):
+    assert measured("player.html#alejandrofp", width, drawn("#against-field path.js-line")) == 4
+
+
+def test_the_top_8_draws_its_connectors_above_1200px_and_drops_them_at_1200px_and_below(measured):
+    # Six joins, each an elbow and an arrowhead.
+    assert measured("top8.html", 1300, drawn("#bracket > svg path")) == 12
+    assert measured("top8.html", 1200, drawn("#bracket > svg path")) == 0
+
+
+# RC history as laid out: each row's Field Size and its bar's length, and the height of each of its rows beside the
+# What it takes to make Top 8 row it pairs with.
+RC_HISTORY = """
+  const rows = [...doc.querySelectorAll("#rcs tr")];
+  if (!rows.length) return null;
+  const height = (row) => row.getBoundingClientRect().height;
+  return {
+    bars: rows.map((row) => [Number(row.querySelector(".size span").textContent), row.querySelector(".size i").getBoundingClientRect().width]),
+    rows: rows.map(height),
+    paired: [...doc.querySelectorAll("#records tr")].map(height),
+  };
+"""
+
+
+@pytest.mark.parametrize("width", [390, 1100, 1400])
+def test_the_field_size_bars_scale_with_the_field_the_largest_rc_filling_the_column(measured, width):
+    laid_out = measured("index.html", width, RC_HISTORY)
+    biggest = max(rc["field_size"] for rc in RCS)
+    longest = max(bar for _, bar in laid_out["bars"])
+
+    assert sorted(size for size, _ in laid_out["bars"]) == sorted(rc["field_size"] for rc in RCS)
+    # Every bar to scale: at 233 the largest, 188 is about 81% of its length and 132 about 57%.
+    for size, bar in laid_out["bars"]:
+        assert bar / longest == pytest.approx(size / biggest, abs=0.02), size
+    if width == 1400:
+        assert longest >= 60
+        assert laid_out["rows"] == laid_out["paired"]
+
+
+# How far each of the Overview's tables runs past its box, sideways.
+OVERFLOW = """
+  const boxes = [...doc.querySelectorAll("main .scroll")];
+  if (!doc.querySelectorAll("#every-rc-rows tr").length) return null;
+  return Object.fromEntries(boxes.map((box) => [box.querySelector("table").id, box.scrollWidth - box.clientWidth]));
+"""
+
+
+@pytest.mark.parametrize("width", [1101, 1200, 1300, 1400])
+def test_no_overview_table_scrolls_sideways_on_a_laptop_or_desktop_screen(measured, width):
+    assert measured("index.html", width, OVERFLOW) == {"rc-history": 0, "top-8-records": 0, "experience-rates": 0, "every-rc": 0}
 
 
 def test_the_leaderboard_says_how_many_players_are_ranked_in_its_view(rendered):
@@ -292,7 +412,7 @@ def test_the_top_8_opens_on_the_latest_rc_and_draws_its_bracket_from_the_bundle(
     final = re.search(r'<h3>Final</h3>.*', dom, flags=re.S).group(0)
     assert re.search(r'<div class="side won"><div class="body"><div class="who"><span class="trophy"', final)
     # A line and its arrowhead into each slot of the Semifinals and the Final.
-    lines = re.search(r'<svg class="lines">.*?</svg>', dom, flags=re.S).group(0)
+    lines = re.search(r'<svg class="bracket-lines">.*?</svg>', dom, flags=re.S).group(0)
     assert len(re.findall(r'<path d="M', lines)) == 6 and lines.count('<path class="head"') == 6
     assert re.search(r'<p class="note" id="reconstructed-note" hidden="">', dom)
 

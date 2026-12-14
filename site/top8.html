@@ -106,7 +106,7 @@ function show() {
 // The lines: each Match runs into the slot its winner took in the next round, so every Semifinal and the Final take
 // two, one per side, as elbows that turn halfway across the gap. On a phone the rounds stack and the lines go.
 const lines = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-lines.classList.add("lines");
+lines.classList.add("bracket-lines");
 function drawLines() {
   bracket.append(lines);
   const at = bracket.getBoundingClientRect();
