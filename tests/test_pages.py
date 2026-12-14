@@ -270,6 +270,23 @@ def test_no_overview_table_scrolls_sideways_on_a_laptop_or_desktop_screen(measur
     assert measured("index.html", width, OVERFLOW) == {"rc-history": 0, "top-8-records": 0, "experience-rates": 0, "every-rc": 0}
 
 
+# Where each Overview table's box starts, and how far below its heading.
+TABLE_TOPS = """
+  if (!doc.querySelectorAll("#every-rc-rows tr").length) return null;
+  return Object.fromEntries([...doc.querySelectorAll("main .scroll")].map((box) => {
+    const top = box.getBoundingClientRect().top;
+    return [box.querySelector("table").id, [top, top - box.closest("section").querySelector("h2").getBoundingClientRect().bottom]];
+  }));
+"""
+
+
+def test_what_it_takes_to_make_top_8_starts_level_with_rc_history_beside_it_and_under_its_heading_when_stacked(measured):
+    side_by_side, stacked = measured("index.html", 1400, TABLE_TOPS), measured("index.html", 1300, TABLE_TOPS)
+
+    assert side_by_side["top-8-records"][0] == side_by_side["rc-history"][0]
+    assert stacked["top-8-records"][1] == stacked["experience-rates"][1]
+
+
 def test_the_leaderboard_says_how_many_players_are_ranked_in_its_view(rendered):
     everyone, standard = rendered("leaderboard.html"), rendered("leaderboard.html#Standard")
 
