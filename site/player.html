@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- A card's address is /player/<slug>, so every relative address on the page is read from the site's root. -->
+<base href="/">
 <title>Player card</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -89,7 +91,7 @@
 <footer class="site"><p><span>Contact: <a href="mailto:alejandrofuentepinero@gmail.com">alejandrofuentepinero@gmail.com</a></span> · <span>Discord: alejandrofp92</span> · <span>Ratings follow the <a href="https://mtgeloproject.net/">MTG Elo Project</a></span> · <span>Also by me: <a href="https://www.7phgraph.com/">7PH Graph</a></span></p></footer>
 <script src="site.js"></script>
 <!-- The version makes a browser holding an older search.js fetch this one. -->
-<script src="search.js?v=4"></script>
+<script src="search.js?v=5"></script>
 <script>
 const VIEWS = ["Global", "Pioneer", "Standard", "Modern"];
 const MAX_COMPARED = 3;  // Players compared with the card's own, so the plot stays readable
@@ -135,22 +137,33 @@ function fetchCard(slug) {
   });
 }
 
-// The URL: player.html#slug, with the Players compared with them after it, as in #slug/other/another.
-function fromHash() {
-  const [slug, ...others] = decodeURIComponent(location.hash.slice(1)).split("/").filter(Boolean);
+// The URL: player/slug, with the Players compared with them after the #, as in player/slug#other/another. The
+// server sees only the path, so a shared card previews as its own Player.
+function fromAddress() {
+  const slug = decodeURIComponent(location.pathname.match(/^\/player\/([^/]+)/)?.[1] ?? "");
+  const others = decodeURIComponent(location.hash.slice(1)).split("/").filter(Boolean);
   return { slug, others: [...new Set(others)].filter((other) => other !== slug).slice(0, MAX_COMPARED) };
 }
-const address = (slugs) => `#${slugs.join("/")}`;
+// With no one compared the address ends in a bare #, so the card stays in the page; show() then drops the #.
+const address = ([slug, ...others]) => `player/${slug}#${others.join("/")}`;
+
+// An address from before cards had their own (player.html#slug/other) moves to the card's own in place, with no
+// second load, so the visit is one page served.
+if (location.pathname.endsWith("/player.html") && location.hash.length > 1) {
+  const [slug, ...others] = location.hash.slice(1).split("/");
+  history.replaceState(null, "", address([slug, ...others]));
+}
 
 // Comparing adds the Player found to the ones already compared; the card's own Player or one already in adds nothing.
 playerSearch(document.getElementById("compare"), document.getElementById("compare-results"), (player) => {
-  const { slug, others } = fromHash();
+  const { slug, others } = fromAddress();
   return address([slug, ...others, ...([slug, ...others].includes(player.slug) ? [] : [player.slug])]);
 });
 
 function show() {
-  const { slug, others } = fromHash();
+  const { slug, others } = fromAddress();
   if (!slug) return;
+  if (location.href.endsWith("#")) history.replaceState(null, "", location.pathname);
   const comparing = others.map((other) => fetchCard(other).catch(() => null));
   Promise.all([rcsReady, fetchCard(slug), ...comparing])
     // Only a failed fetch means no such Player; a fault in drawing the card is not reported as one.
@@ -233,7 +246,7 @@ function compare() {
   document.getElementById("compared").hidden = !compared.length;
   if (!compared.length) return;
   const players = [card, ...compared];
-  const cardLink = (player) => link(player.name, `#${player.slug}`);
+  const cardLink = (player) => link(player.name, `player/${player.slug}`);
   // Every Match the card's Player played against each compared Player, headed by their record, or that they never met.
   const against = document.getElementById("against");
   against.replaceChildren();
@@ -296,7 +309,7 @@ function rounds(rc) {
   for (const match of card.matches.filter((match) => match.cycle === rc.cycle)) {
     addRow(body, [
       [match.round],
-      [match.opponent && link(match.opponent.name, `#${match.opponent.slug}`)],
+      [match.opponent && link(match.opponent.name, `player/${match.opponent.slug}`)],
       [match.opponent_rating?.Global, "num"],
       [outcome(match)],
       [match.change ? signed(match.change.Global) : "", "num"],

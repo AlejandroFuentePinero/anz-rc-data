@@ -85,7 +85,7 @@ function show() {
         const row = el("div", { className: side.won ? "side won" : "side" });
         const who = el("div", { className: "who" });
         if (round === ROUNDS.length - 1 && side.won) who.append(el("span", { className: "trophy", title: "Winner", innerHTML: TROPHY }));
-        who.append(link(side.name, `player.html#${side.slug}`), el("span", { className: "rating", textContent: `(${side.rating})` }));
+        who.append(link(side.name, `player/${side.slug}`), el("span", { className: "rating", textContent: `(${side.rating})` }));
         const deck = el("div", { className: "deck" });
         if (side.deck) deck.append(link(side.deck, side.decklist));
         const body = el("div", { className: "body" });

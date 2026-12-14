@@ -4,9 +4,9 @@ Nothing else counts visits to the site: the Hub's visit count has no API and no 
 domain's DNS record is not proxied, and the Space's run log holds no requests. So the server
 notes its own. It sees three things: a page served, a page load whose script ran (every page's
 script asks for the Player list, `data/players.json`, and nothing else does), and a Player's
-data loaded. The Player a page shows is in its address after `#`, which never reaches a server,
-so a Player is known only by the page asking for its file: opening a Player and comparing
-against one both load it.
+data loaded. A Player is known by the page asking for their file, not by the card's address:
+the Players compared with a card follow the `#`, which never reaches a server, and opening a
+Player and comparing against one both load it.
 
 Three rules decide the shape of everything here, the same three as the other apps'.
 
@@ -49,6 +49,7 @@ FLUSH_SECONDS = 300
 QUEUE_SIZE = 10_000
 
 PAGES = {"/": "overview", "/index.html": "overview", "/leaderboard.html": "leaderboard", "/player.html": "player", "/stories.html": "stories", "/top8.html": "top8"}
+CARD = re.compile(r"/player/[^/]+")  # a Player's card at its own address, which counts as player.html does
 BROWSER = "/data/players.json"
 PLAYER = re.compile(r"/data/players/([^/]+)\.json")
 
@@ -148,7 +149,7 @@ class RecordVisits:
         # Three kinds of request are read. Every other one, the stylesheet and scripts of a
         # page load among them, costs these comparisons and nothing more.
         path, headers = scope["path"], _headers(scope)
-        if page := PAGES.get(path):
+        if page := PAGES.get(path) or ("player" if CARD.fullmatch(path) else None):
             note = {**_seen(headers), "kind": "page", "page": page, "ref": _site(headers.get("referer")),
                     "dest": headers.get("sec-fetch-dest")}
             if not self._named:

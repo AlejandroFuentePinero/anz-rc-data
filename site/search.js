@@ -51,7 +51,7 @@ function playerSearch(input, results, href, only = () => true) {
 }
 
 // The site search opens the Player's card.
-playerSearch(document.getElementById("search"), document.getElementById("search-results"), (player) => `player.html#${player.slug}`);
+playerSearch(document.getElementById("search"), document.getElementById("search-results"), (player) => `player/${player.slug}`);
 
 // Its results open over the page, so they close once used or left: on Escape, on a click elsewhere, and when the
 // page moves to another card.

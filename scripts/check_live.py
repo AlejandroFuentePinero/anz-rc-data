@@ -15,17 +15,18 @@ no Chrome to look with.
 
 import functools
 import html
-import http.server
 import re
 import shutil
 import subprocess
 import sys
-import threading
 from pathlib import Path
 
+from anzrc.serve import create_app, running
+
 SITE = Path(__file__).parent.parent / "site"
-# A Player's page reads its Player from the address, so it is checked on one Player.
-PAGES = ("", "leaderboard.html", "player.html#alejandrofp", "top8.html", "stories.html")
+# A Player's page reads its Player from the address, so it is checked on one Player, at the card's own address and at
+# the address cards had before, which moves to it.
+PAGES = ("", "leaderboard.html", "player/alejandrofp", "player.html#alejandrofp", "top8.html", "stories.html")
 CHROME = shutil.which("google-chrome") or shutil.which("chromium") or next(
     (path for path in ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"] if Path(path).exists()), None
 )
@@ -49,29 +50,20 @@ def main(addresses: list[str]) -> int:
         print("No Chrome to load the site with, so it is not checked.", file=sys.stderr)
         return 2
 
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=SITE, **kwargs)
-
-        def log_message(self, *args):
-            pass
-
-    local = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
-    threading.Thread(target=local.serve_forever, daemon=True).start()
-    expected = functools.cache(lambda page: seen(f"http://127.0.0.1:{local.server_port}/{page}"))
-
     wrong = []
-    for address in addresses:
-        for page in PAGES:
-            url = address.rstrip("/") + "/" + page
-            try:
-                live = seen(url)
-            except subprocess.SubprocessError as error:
-                wrong.append(f"{url} could not be loaded: {error}")
-                continue
-            if live != expected(page):
-                wrong.append(f"{url} is not drawn as site/ draws it. It shows: {live[:300] or '(nothing)'}")
-    local.shutdown()
+    # site/ as the Space's own server serves it, since a card's address is one only that server answers.
+    with running(create_app(SITE, None)) as local:
+        expected = functools.cache(lambda page: seen(f"{local}/{page}"))
+        for address in addresses:
+            for page in PAGES:
+                url = address.rstrip("/") + "/" + page
+                try:
+                    live = seen(url)
+                except subprocess.SubprocessError as error:
+                    wrong.append(f"{url} could not be loaded: {error}")
+                    continue
+                if live != expected(page):
+                    wrong.append(f"{url} is not drawn as site/ draws it. It shows: {live[:300] or '(nothing)'}")
 
     for line in wrong:
         print(line)

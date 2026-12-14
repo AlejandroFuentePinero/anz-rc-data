@@ -84,7 +84,7 @@ const el = (tag, props = {}) => Object.assign(document.createElement(tag), props
 // An RC Cycle number opens that RC's Top 8.
 const cycleLink = (cycle) => el("a", { href: `top8.html#${cycle}`, textContent: cycle });
 function link(player) {
-  const a = el("a", { href: `player.html#${player.slug}` });
+  const a = el("a", { href: `player/${player.slug}` });
   a.append(whole(player.name));
   return a;
 }

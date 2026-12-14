@@ -3,21 +3,24 @@ a local server and the test reads the finished DOM. Skipped where Chrome is not 
 
 import functools
 import html
-import http.server
 import json
 import re
 import shutil
 import subprocess
-import threading
 from pathlib import Path
 
 import pytest
+from starlette.responses import HTMLResponse
+from starlette.routing import Route
+
+from anzrc.serve import create_app, running
 
 SITE = Path(__file__).parent.parent / "site"
 BUNDLE = json.loads((SITE / "data" / "leaderboard.json").read_text())
 COMMUNITY = json.loads((SITE / "data" / "community.json").read_text())
 RCS = json.loads((SITE / "data" / "rcs.json").read_text())
 TOP_8 = json.loads((SITE / "data" / "top8.json").read_text())
+PLAYERS = json.loads((SITE / "data" / "players.json").read_text())
 CHROME = shutil.which("google-chrome") or shutil.which("chromium") or next(
     (path for path in ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"] if Path(path).exists()), None
 )
@@ -28,52 +31,38 @@ WIN_RATE_NOTE = "Win rate is wins over wins plus losses, a Bye counted as a win;
 
 
 @pytest.fixture(scope="module")
-def rendered():
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=SITE, **kwargs)
+def served():
+    """The site served as the Space serves it, by its own app, with room for the pages `measured` loads it in."""
+    harnesses = {}
 
-        def log_message(self, *args):
-            pass
+    async def harness(request):
+        return HTMLResponse(harnesses[request.url.path])
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-
-    @functools.cache
-    def dom(page: str) -> str:
-        url = f"http://127.0.0.1:{server.server_port}/{page}"
-        args = [CHROME, "--headless=new", "--disable-gpu", "--window-size=1500,1000", "--virtual-time-budget=10000", "--dump-dom", url]
-        return subprocess.run(args, capture_output=True, text=True, timeout=60, check=True).stdout
-
-    yield dom
-    server.shutdown()
+    app = create_app(SITE, None)
+    app.router.routes.insert(0, Route("/__measure/{n}", harness))
+    with running(app) as address:
+        yield address, harnesses
 
 
 @pytest.fixture(scope="module")
-def measured():
+def rendered(served):
+    address, _ = served
+
+    @functools.cache
+    def dom(page: str) -> str:
+        url = f"{address}/{page}"
+        args = [CHROME, "--headless=new", "--disable-gpu", "--window-size=1500,1000", "--virtual-time-budget=10000", "--dump-dom", url]
+        return subprocess.run(args, capture_output=True, text=True, timeout=60, check=True).stdout
+
+    return dom
+
+
+@pytest.fixture(scope="module")
+def measured(served):
     """Sizes a browser lays out, which the DOM alone never shows: the page loads in a frame of the given width, and
     `measure(doc)`, a JavaScript function body, runs on its document until it returns something, which comes back as
     JSON."""
-    harnesses = {}
-
-    class Harness(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=SITE, **kwargs)
-
-        def do_GET(self):
-            if self.path not in harnesses:
-                return super().do_GET()
-            body = harnesses[self.path].encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *args):
-            pass
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Harness)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address, harnesses = served
 
     def measure(page: str, width: int, js: str):
         path = f"/__measure/{len(harnesses)}"
@@ -93,13 +82,12 @@ function poll() {{
 }}
 frame.onload = () => setTimeout(poll, 100);
 </script>"""
-        url = f"http://127.0.0.1:{server.server_port}{path}"
+        url = f"{address}{path}"
         args = [CHROME, "--headless=new", "--disable-gpu", "--window-size=1500,1100", "--virtual-time-budget=10000", "--dump-dom", url]
         dom = subprocess.run(args, capture_output=True, text=True, timeout=60, check=True).stdout
         return json.loads(html.unescape(re.search(r'<pre id="measured">(.*?)</pre>', dom, flags=re.S).group(1)))
 
-    yield measure
-    server.shutdown()
+    return measure
 
 
 def text(dom: str) -> str:
@@ -119,7 +107,7 @@ def headers(dom: str, table: str) -> list[str]:
     return [text(cell) for cell in re.findall(r"<th\b.*?</th>", head, flags=re.S)]
 
 
-PAGES = {"index.html": "Overview", "leaderboard.html": "Leaderboard", "player.html#alejandrofp": None, "top8.html": "Top 8", "stories.html": "Stories"}
+PAGES = {"index.html": "Overview", "leaderboard.html": "Leaderboard", "player/alejandrofp": None, "top8.html": "Top 8", "stories.html": "Stories"}
 
 
 @pytest.mark.parametrize("page", PAGES)
@@ -219,7 +207,7 @@ def drawn(paths: str) -> str:
 
 @pytest.mark.parametrize("width", [390, 1100, 1400])
 def test_the_rating_chart_draws_the_players_line_and_the_three_reference_lines_at_every_width(measured, width):
-    assert measured("player.html#alejandrofp", width, drawn("#against-field path.js-line")) == 4
+    assert measured("player/alejandrofp", width, drawn("#against-field path.js-line")) == 4
 
 
 def test_the_top_8_draws_its_connectors_above_1200px_and_drops_them_at_1200px_and_below(measured):
@@ -318,7 +306,7 @@ def test_find_your_place_shows_a_player_with_the_five_above_and_below_them_and_n
 
     shown = rows(dom, "rows")
     assert [row.split()[0] for row in shown] == [str(row["rank"]) for row in board[at - 5:at + 6]]
-    assert re.findall(r'<tr class="found">.*?<a href="player\.html#([^"]+)"', dom, flags=re.S) == ["mtgbentcard"]
+    assert re.findall(r'<tr class="found">.*?<a href="player/([^"]+)"', dom, flags=re.S) == ["mtgbentcard"]
     assert re.search(r'<a id="back" href="#">Back to the top 50</a>', dom)
     assert re.search(r'<a id="back"[^>]*hidden', rendered("leaderboard.html"))
     # The top of the board: no Players above, five below.
@@ -326,7 +314,7 @@ def test_find_your_place_shows_a_player_with_the_five_above_and_below_them_and_n
 
 
 def test_the_player_card_heads_its_name_with_the_anz_rank_and_reads_its_tables_to_the_pick(rendered):
-    dom = rendered("player.html#alejandrofp")
+    dom = rendered("player/alejandrofp")
     seen = text(dom)
 
     card = json.loads((SITE / "data" / "players" / "alejandrofp.json").read_text())
@@ -351,7 +339,7 @@ def test_the_player_card_heads_its_name_with_the_anz_rank_and_reads_its_tables_t
 
 
 def test_a_player_below_the_cutoff_reads_not_ranked(rendered):
-    dom = rendered("player.html#nkt")
+    dom = rendered("player/nkt")
 
     assert text(re.search(r'<h1 id="name">.*?</h1>', dom, flags=re.S).group(0)) == "Logan Boyd (Not ranked)"
 
@@ -359,7 +347,7 @@ def test_a_player_below_the_cutoff_reads_not_ranked(rendered):
 def test_compare_players_heads_each_match_table_against_its_player_with_the_record_or_never_met(rendered):
     # James Drake drew Christopher Tong intentionally in Round 8 of Cycle 10 and beat him in its Final, a Match Melee
     # lost whose score mtgeloproject recorded; he never met Logan Boyd.
-    dom = rendered("player.html#jamesdrake/christong0203/nkt")
+    dom = rendered("player/jamesdrake#christong0203/nkt")
     compare = section(dom, "compare-panel")
     against = re.search(r'<div class="matches" id="against">.*', compare, flags=re.S).group(0)
     seen = text(against)
@@ -375,10 +363,70 @@ def test_compare_players_heads_each_match_table_against_its_player_with_the_reco
     assert WIN_RATE_NOTE in text(compare)
 
 
+@pytest.mark.parametrize("page", ["index.html", "leaderboard.html", "top8.html", "stories.html", "player/jamesdrake#christong0203"])
+def test_every_card_link_points_at_the_cards_own_address(rendered, page):
+    dom = rendered(page)
+    slugs = {player["slug"] for player in PLAYERS}
+
+    linked = re.findall(r'href="player/([^"#]+)"', dom)
+    assert linked and set(linked) <= slugs
+    assert 'href="player.html' not in dom
+
+
+def test_the_player_search_opens_a_card_at_its_own_address(measured):
+    found = measured("index.html", 1500, """
+      const input = doc.getElementById("search");
+      if (!doc.defaultView.searched) {
+        input.value = "Logan Boyd";
+        input.dispatchEvent(new Event("input"));
+        doc.defaultView.searched = true;
+      }
+      return doc.querySelector("#search-results a")?.getAttribute("href");
+    """)
+    assert found == "player/nkt"
+
+
+def test_taking_out_the_last_compared_player_stays_in_the_page_and_back_brings_them_back(measured):
+    """The window keeps what is set on it only while the page stays loaded, so a reload never returns."""
+    steps = measured("player/jamesdrake#christong0203", 1500, """
+      const view = doc.defaultView, chips = doc.querySelectorAll("#chips .chip").length;
+      const at = () => view.location.pathname + view.location.hash;
+      if (!view.steps) {
+        if (!chips) return null;
+        view.steps = [at()];
+        doc.querySelector("#chips .chip a").click();
+      } else if (view.steps.length === 1) {
+        if (chips) return null;
+        view.steps.push(at());
+        view.history.back();
+      } else {
+        return chips ? [...view.steps, at()] : null;
+      }
+      return null;
+    """)
+    assert steps == ["/player/jamesdrake#christong0203", "/player/jamesdrake", "/player/jamesdrake#christong0203"]
+
+
+@pytest.mark.parametrize("old", ["player.html#nkt", "player.html#jamesdrake/christong0203/nkt"])
+def test_a_link_from_before_cards_had_their_own_address_opens_the_card_there(measured, old):
+    slug, *others = old.split("#")[1].split("/")
+    opened = measured(old, 1500, """
+      const name = doc.getElementById("name")?.textContent;
+      if (!name || doc.querySelectorAll("#chips .chip").length !== %d) return null;
+      const loaded = new URL(doc.defaultView.performance.getEntriesByType("navigation")[0].name);
+      return [doc.defaultView.location.pathname + doc.defaultView.location.hash, name, loaded.pathname];
+    """ % len(others))
+    names = {player["slug"]: player["name"] for player in PLAYERS}
+    assert opened[0] == f"/player/{slug}" + (f"#{'/'.join(others)}" if others else "")
+    assert opened[1].startswith(names[slug])
+    # Moved in place, so the card is one page served and one visit counted, not two.
+    assert opened[2] == "/player.html"
+
+
 def test_every_story_tile_names_its_episode_and_points_at_a_video_a_cover_and_the_cards_of_its_players(rendered):
     dom = rendered("stories.html")
     tiles = re.findall(r"<li>\s*<button[^>]*class=\"story\".*?</li>", dom, flags=re.S)
-    names = {player["slug"]: player["name"] for player in json.loads((SITE / "data" / "players.json").read_text())}
+    names = {player["slug"]: player["name"] for player in PLAYERS}
 
     assert [text(tile) for tile in tiles] == ["Episode 1 The Line Joel McAndrew", "Episode 2 Round One", "Episode 3 Every Match a Thread"]
     for tile in tiles:
@@ -386,7 +434,7 @@ def test_every_story_tile_names_its_episode_and_points_at_a_video_a_cover_and_th
         assert (SITE / re.search(r'<img [^>]*src="([^"]+)"', tile).group(1)).is_file()
         who = re.search(r'<p class="who">.*?</p>', tile, flags=re.S)
         if who:  # Players under a tile are optional
-            links = re.findall(r'<a href="player\.html#([^"]+)">([^<]+)</a>', who.group(0))
+            links = re.findall(r'<a href="player/([^"]+)">([^<]+)</a>', who.group(0))
             assert links and all(names.get(slug) == name for slug, name in links)
 
 

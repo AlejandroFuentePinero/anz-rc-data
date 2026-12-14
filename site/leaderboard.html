@@ -75,7 +75,7 @@ const COLUMNS = [
 
 function link(row) {
   const a = document.createElement("a");
-  a.href = `player.html#${row.slug}`;
+  a.href = `player/${row.slug}`;
   a.append(whole(row.name));
   return a;
 }
