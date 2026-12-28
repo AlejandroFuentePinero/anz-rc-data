@@ -121,7 +121,7 @@ One Player's page: their RCs, Finishes, Matches and Rating over the Cycles, and 
 _Avoid_: Profile, pilot page
 
 **Compare Players**:
-The Player card's section, headed "Compare <name> with other Players", setting up to three other Players beside the card's Player: a summary row per Player, then for each of them a Match table headed "Against <name>" with the card's Player's W-L-D against them (or "Never met") and every Match they played, and every Player's line on the card's plot. The card's Player is the focus: Matches are listed only between them and each other Player.
+The Player card's section under the Player's summary, opened by its "Compare with a Player" search, setting up to three other Players beside the card's Player: a summary row per Player, then for each of them a Match table headed "Against <name>" with the card's Player's W-L-D against them (or "Never met") and every Match they played, and every Player's line on the card's plot. The card's Player is the focus: Matches are listed only between them and each other Player.
 _Avoid_: Face to face, versus
 
 **Top 8 page**:

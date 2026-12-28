@@ -360,7 +360,51 @@ def test_compare_players_heads_each_match_table_against_its_player_with_the_reco
     assert "playoff" not in seen
     assert "Each row's W-L-D against each column" not in text(dom)  # no matrix
     assert headers(compare, 'id="compared-summary-table"')[0] == "Player"
-    assert WIN_RATE_NOTE in text(compare)
+    assert WIN_RATE_NOTE not in text(compare)  # the note under the Player's summary, right above, is not repeated
+    box = re.search(r'<input[^>]*id="compare"[^>]*>', compare).group(0)
+    assert 'placeholder="Compare with a Player"' in box and 'aria-label="Compare with a Player"' in box
+    assert re.search(r'<label class="icon" for="compare"><svg aria-hidden="true"', compare)
+
+
+# Where the card's sheets and Compare sit, and how Compare is drawn, once the card and anyone compared have loaded.
+CARD_LAYOUT = """
+  const view = doc.defaultView, box = (s) => doc.querySelector(s).getBoundingClientRect();
+  if (!doc.querySelectorAll("#rcs tr").length || !doc.querySelector("#against-field .js-line")) return null;
+  if (view.location.hash && doc.getElementById("compared").hidden) return null;
+  const main = doc.querySelector("main"), pad = view.getComputedStyle(main);
+  const panel = view.getComputedStyle(doc.getElementById("compare-panel"));
+  const look = (id) => { const s = view.getComputedStyle(doc.getElementById(id)); return [s.borderTopColor, s.boxShadow]; };
+  return { page: main.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight),
+    widths: ["#summary-panel .scroll", "#compare-panel", ".rating-plot", "#history-panel .scroll"].map((s) => box(s).width),
+    tops: ["#summary-panel", "#compare", ".rating-plot"].map((s) => box(s).top),
+    boxed: panel.backgroundColor !== "rgba(0, 0, 0, 0)", compare: look("compare"), search: look("search"),
+    spills: doc.documentElement.scrollWidth - doc.documentElement.clientWidth };
+"""
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+@pytest.mark.parametrize("comparing", ["", "#christong0203/nkt"])
+def test_compare_sits_under_the_summary_in_a_box_once_a_player_is_compared_and_the_card_keeps_the_pages_width(measured, width, comparing):
+    card = measured(f"player/jamesdrake{comparing}", width, CARD_LAYOUT)
+
+    assert card["widths"] == [pytest.approx(card["page"], abs=1)] * 4
+    assert card["tops"] == sorted(card["tops"])  # the summary, then the compare box, then the Rating plot
+    assert card["boxed"] == bool(comparing)
+    assert card["compare"] == card["search"]  # drawn as the header's search is
+    assert card["spills"] == 0
+
+
+# The room left between the reference lines' labels, at the plot's right, and the plot's right edge.
+LABEL_ROOM = """
+  const labels = [...doc.querySelectorAll("#against-field .annotation-text")];
+  if (labels.length < 3) return null;
+  return doc.getElementById("against-field").getBoundingClientRect().right - Math.max(...labels.map((label) => label.getBoundingClientRect().right));
+"""
+
+
+@pytest.mark.parametrize("width", [390, 1100, 1440])
+def test_the_rating_chart_fills_its_sheet_its_labels_ending_at_the_right_edge(measured, width):
+    assert 0 <= measured("player/alejandrofp", width, LABEL_ROOM) <= 30
 
 
 @pytest.mark.parametrize("page", ["index.html", "leaderboard.html", "top8.html", "stories.html", "player/jamesdrake#christong0203"])
