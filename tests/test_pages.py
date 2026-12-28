@@ -426,6 +426,21 @@ def test_with_three_players_compared_the_compare_search_goes_whole_its_icon_with
     assert (chips, shown) == (3, 0)
 
 
+# How far the highest finish label starts below the top of the plot's drawing area, which cuts what is above it.
+LABEL_HEADROOM = """
+  const labels = [...doc.querySelectorAll("#against-field .textpoint text")];
+  if (!labels.length) return null;
+  return Math.min(...labels.map((label) => label.getBoundingClientRect().top)) - doc.querySelector("#against-field .nsewdrag").getBoundingClientRect().top;
+"""
+
+
+# assembledalphas held the field's highest Rating after Cycle 7, conradus the series' highest after Cycle 13.
+@pytest.mark.parametrize("width", [390, 1440])
+@pytest.mark.parametrize("card", ["assembledalphas", "conradus", "conradus#assembledalphas"])
+def test_a_finish_label_at_the_top_of_the_rating_chart_is_drawn_whole(measured, card, width):
+    assert measured(f"player/{card}", width, LABEL_HEADROOM) >= 0
+
+
 # The room left between the reference lines' labels, at the plot's right, and the plot's right edge.
 LABEL_ROOM = """
   const labels = [...doc.querySelectorAll("#against-field .annotation-text")];
