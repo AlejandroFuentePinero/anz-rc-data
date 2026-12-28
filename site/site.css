@@ -14,7 +14,7 @@ a { color: var(--link); font-weight: 500; text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Header: the site's name, the pages as buttons, and the Player search beside them. */
+/* Header: the site's name, the pages as buttons, and the Player search set apart from them. */
 header.site { position: sticky; top: 0; z-index: 20; background: var(--paper); border-bottom: 0.5px solid var(--rule-strong); }
 header.site .in { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 32px; min-height: 60px; }
 header.site .brand { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; margin-right: auto; }
@@ -24,7 +24,7 @@ header.site nav { display: flex; gap: 8px; }
 header.site nav a { padding: 8px 16px; border: 0.5px solid var(--rule-strong); border-radius: 8px; background: var(--raised); color: var(--ink); font-weight: 600; }
 header.site nav a:hover { background: var(--sunk); text-decoration: none; }
 header.site nav a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-header.site .search { width: 300px; }
+header.site .search { width: 340px; margin-left: 16px; }
 .search { position: relative; }
 .search input { width: 100%; padding: 8px 12px; border: 0.5px solid var(--rule-strong); border-radius: 8px; background: var(--raised); color: var(--ink); font: inherit; outline: none; }
 .search input:focus { border-color: var(--ink-muted); }
@@ -33,6 +33,12 @@ header.site .search { width: 300px; }
 .search li { padding: 6px 12px; }
 .search li a { font-size: 16px; }
 .search li:hover, .search li.marked { background: var(--hover); }
+/* The site search is what a visitor comes for, so it is no fifth page button: outlined in the selected button's black,
+   the extra thickness drawn inside the box so the header keeps its height, under a magnifying glass that focuses it. */
+header.site .search input { padding-left: 38px; border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+header.site .search input::placeholder { color: var(--ink-2); opacity: 1; }
+header.site .search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+header.site .search .icon { position: absolute; top: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; width: 38px; color: var(--ink); cursor: text; }
 /* The site search opens over the page; the compare search's list stays in the pane, every result in view. */
 header .search ul { position: absolute; z-index: 30; top: 100%; left: 0; right: 0; max-height: 70vh; overflow-y: auto; box-shadow: 0 8px 24px rgba(20, 20, 19, 0.10); }
 
@@ -214,7 +220,7 @@ td.bar { width: 26%; }
   /* The four page buttons share the width in one row from a 360px phone, wrapping only below it. */
   header.site nav { width: 100%; flex-wrap: wrap; gap: 6px; }
   header.site nav a { flex: 1 1 auto; padding: 8px 6px; font-size: 15px; text-align: center; }
-  header.site .search { flex: 1 1 200px; width: auto; }
+  header.site .search { flex: 1 1 200px; width: auto; margin-left: 0; }
   main { padding: 16px 16px 48px; }
   footer.site { padding: 16px 16px 32px; }
   /* On a phone the Rating plot keeps a readable width and scrolls inside its sheet, as a wide table does. */

@@ -386,6 +386,39 @@ def test_the_player_search_opens_a_card_at_its_own_address(measured):
     assert found == "player/nkt"
 
 
+@pytest.mark.parametrize("page", PAGES)
+def test_every_page_has_one_header_search_named_find_a_player_with_an_icon_that_focuses_it(rendered, page):
+    header = re.search(r"<header.*?</header>", rendered(page), flags=re.S).group(0)
+
+    (box,) = re.findall(r"<input[^>]*>", header)
+    assert 'id="search"' in box and 'placeholder="Find a Player"' in box and 'aria-label="Find a Player"' in box
+    # The icon is a label for the box, so a click on it focuses the box; a screen reader never meets the drawing.
+    assert re.search(r'<label class="icon" for="search"><svg aria-hidden="true"', header)
+
+
+# How the header's search is drawn beside the selected page button, and how the Leaderboard's own search is.
+SEARCH_LOOK = """
+  const look = (el) => { const s = getComputedStyle(el); return [s.borderTopColor, s.boxShadow === "none" ? "thin" : "thick"]; };
+  const input = doc.getElementById("search"), place = doc.getElementById("place");
+  if (!place) return null;
+  const header = doc.querySelector("header.site").getBoundingClientRect();
+  return { search: look(input), place: look(place), selected: getComputedStyle(doc.querySelector('nav a[aria-current="page"]')).backgroundColor,
+    gap: input.getBoundingClientRect().left - doc.querySelector("header.site nav").getBoundingClientRect().right,
+    spills: doc.documentElement.scrollWidth - doc.documentElement.clientWidth, height: header.height };
+"""
+
+
+def test_the_header_search_is_outlined_in_the_selected_buttons_black_and_stands_apart_from_the_menu(measured):
+    desktop, phone = measured("leaderboard.html", 1440, SEARCH_LOOK), measured("leaderboard.html", 390, SEARCH_LOOK)
+
+    for look in (desktop, phone):
+        assert look["search"] == [look["selected"], "thick"]
+        assert look["place"][1] == "thin" and look["place"][0] != look["selected"]  # Find your place keeps its own look
+        assert look["spills"] == 0
+    assert desktop["gap"] > 24  # further from the menu than the buttons are from each other
+    assert desktop["height"] < 70  # still one row
+
+
 def test_taking_out_the_last_compared_player_stays_in_the_page_and_back_brings_them_back(measured):
     """The window keeps what is set on it only while the page stays loaded, so a reload never returns."""
     steps = measured("player/jamesdrake#christong0203", 1500, """
