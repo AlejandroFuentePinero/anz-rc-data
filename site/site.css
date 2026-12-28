@@ -24,7 +24,9 @@ header.site nav { display: flex; gap: 8px; }
 header.site nav a { padding: 8px 16px; border: 0.5px solid var(--rule-strong); border-radius: 8px; background: var(--raised); color: var(--ink); font-weight: 600; }
 header.site nav a:hover { background: var(--sunk); text-decoration: none; }
 header.site nav a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-header.site .search { width: 340px; margin-left: 16px; }
+header.site .search { width: 300px; }
+/* Wider and further from the menu once the row has the room: under 1300px that would wrap the search to a row of its own. */
+@media (min-width: 1300px) { header.site .search { width: 340px; margin-left: 16px; } }
 .search { position: relative; }
 .search input { width: 100%; padding: 8px 12px; border: 0.5px solid var(--rule-strong); border-radius: 8px; background: var(--raised); color: var(--ink); font: inherit; outline: none; }
 .search input:focus { border-color: var(--ink-muted); }
@@ -213,7 +215,7 @@ td.bar { width: 26%; }
   /* The four page buttons share the width in one row from a 360px phone, wrapping only below it. */
   header.site nav { width: 100%; flex-wrap: wrap; gap: 6px; }
   header.site nav a { flex: 1 1 auto; padding: 8px 6px; font-size: 15px; text-align: center; }
-  header.site .search { flex: 1 1 200px; width: auto; margin-left: 0; }
+  header.site .search { flex: 1 1 200px; width: auto; }
   main { padding: 16px 16px 48px; }
   footer.site { padding: 16px 16px 32px; }
   /* On a phone the Rating plot keeps a readable width and scrolls inside its sheet, as a wide table does. */

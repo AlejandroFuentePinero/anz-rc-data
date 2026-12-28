@@ -510,6 +510,13 @@ def test_the_header_search_is_outlined_in_the_selected_buttons_black_and_stands_
     assert desktop["height"] < 70  # still one row
 
 
+@pytest.mark.parametrize("width, rows", [(830, 2), (1280, 1)])
+def test_the_header_takes_no_more_rows_for_its_wider_search_on_a_laptop_or_a_tablet(measured, width, rows):
+    """Its name, menu and search fit one row from 1240px and two (the name, then the menu and search) from 821px."""
+    height = measured("index.html", width, 'return doc.fonts.status === "loaded" ? doc.querySelector("header.site").offsetHeight : null;')
+    assert height < 20 + 52 * rows
+
+
 def test_taking_out_the_last_compared_player_stays_in_the_page_and_back_brings_them_back(measured):
     """The window keeps what is set on it only while the page stays loaded, so a reload never returns."""
     steps = measured("player/jamesdrake#christong0203", 1500, """
