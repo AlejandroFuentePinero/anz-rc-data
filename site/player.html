@@ -155,6 +155,11 @@ playerSearch(document.getElementById("compare"), document.getElementById("compar
   return address([slug, ...others, ...([slug, ...others].includes(player.slug) ? [] : [player.slug])]);
 });
 
+// Its results open over the card, so they close as the site search's do: on Escape and on a click elsewhere.
+const compareResults = document.getElementById("compare-results");
+document.addEventListener("click", (event) => { if (!event.target.closest(".compare-search")) compareResults.replaceChildren(); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") compareResults.replaceChildren(); });
+
 function show() {
   const { slug, others } = fromAddress();
   if (!slug) return;
@@ -174,7 +179,7 @@ function show() {
       missing.textContent = `No Player found for ${notFound.join(" and ")}`;
       const input = document.getElementById("compare");
       input.value = "";
-      input.hidden = others.length >= MAX_COMPARED;
+      input.parentElement.hidden = others.length >= MAX_COMPARED;  // the whole search, its icon with it
       document.getElementById("compare-results").replaceChildren();
       if (newCard) {
         open.clear();

@@ -394,6 +394,38 @@ def test_compare_sits_under_the_summary_in_a_box_once_a_player_is_compared_and_t
     assert card["spills"] == 0
 
 
+def test_the_compare_results_close_on_a_click_elsewhere_and_on_escape(measured):
+    opened, after_click, after_escape = measured("player/jamesdrake", 1440, """
+      const view = doc.defaultView, input = doc.getElementById("compare"), list = doc.getElementById("compare-results");
+      const search = () => { input.value = "chr"; input.dispatchEvent(new Event("input")); };
+      if (!view.step) {
+        if (!list.children.length) { search(); return null; }  // again until the search has its Players
+        view.opened = list.children.length;
+        doc.getElementById("name").click();
+        view.step = 1;
+      } else if (view.step === 1) {
+        view.afterClick = list.children.length;
+        search();
+        view.step = 2;
+      } else {
+        if (!list.children.length) return null;
+        doc.dispatchEvent(new view.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        return [view.opened, view.afterClick, list.children.length];
+      }
+      return null;
+    """)
+    assert opened > 0 and after_click == 0 and after_escape == 0
+
+
+def test_with_three_players_compared_the_compare_search_goes_whole_its_icon_with_it(measured):
+    chips, shown = measured("player/jamesdrake#christong0203/nkt/alejandrofp", 1440, """
+      const chips = doc.querySelectorAll("#chips .chip").length;
+      if (chips < 3) return null;
+      return [chips, [...doc.querySelectorAll(".compare-search, .compare-search *")].filter((part) => part.getClientRects().length).length];
+    """)
+    assert (chips, shown) == (3, 0)
+
+
 # The room left between the reference lines' labels, at the plot's right, and the plot's right edge.
 LABEL_ROOM = """
   const labels = [...doc.querySelectorAll("#against-field .annotation-text")];
