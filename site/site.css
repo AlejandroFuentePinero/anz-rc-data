@@ -138,12 +138,12 @@ tr.rounds table { background: var(--raised); border-radius: 8px; }
 .matches h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin: 14px 0 8px; font-size: 17px; font-weight: 650; }
 .matches .record-pill { margin-left: 6px; padding: 2px 8px; border-radius: 6px; background: var(--raised); border: 0.5px solid var(--rule-strong); font-size: 15px; }
 
-/* Overview: two columns, 3 to 2, stacked under 1400px, where two tables side by side no longer fit. The two tables in a
-   row share their row heights, so each row reads straight across, and their cells don't wrap. */
-.two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 32px; align-items: start; }
-/* A blank line under a heading lines its table up with the key beside it; stacked, nothing is beside it. */
-@media (max-width: 1399px) { .two { grid-template-columns: minmax(0, 1fr); } .legend.spacer { display: none; } }
-.paired th { height: 56px; }
+/* Overview: RC history across the page, then three tables of ten rows side by side, stacked under 1400px, where they no
+   longer fit. The three share their row heights, so each row reads straight across, and their cells don't wrap. */
+.three { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) minmax(0, 11fr); gap: 0 32px; align-items: start; }
+@media (max-width: 1399px) { .three { grid-template-columns: minmax(0, 1fr); } }
+/* Tall enough for a heading on two lines, so a table whose headings wrap stays level with one whose headings do not. */
+.paired th { height: 58px; }
 .paired td { height: 38px; white-space: nowrap; }
 /* Field Size as its number with a bar to scale; the field by Experience as a full-width stacked bar. */
 td.bar { width: 26%; }

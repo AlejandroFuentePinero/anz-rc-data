@@ -89,11 +89,9 @@ _Avoid_: Best result, peak finish
 A Player's median Finish as a share of the Field Size, read as the share of the field it finishes above ("above 78% of the field"), the consistency figure beside Best Finish. The Top 4 and Top 8 tiers count at ranks 3.5 and 6.5. The Player card reads it from the top, as **Typically finishes top**: above 85.2% of the field is the top 14.8%.
 _Avoid_: Average finish, mean placement
 
-**Worst record in**:
-The worst Swiss record in an RC's Top 8, ordered by points (3 a win, 1 a draw, a Bye a win), then by wins, beside the **Best record**, the best. The Overview's What it takes to make Top 8 table names it so, since Cut is avoided for the Top 8.
-
-**Made it on that record**:
-How many of the Players who finished an RC's Swiss on the Worst record in's points made Top 8 ("5 of 8").
+**Final record**:
+A Player's Swiss record at an RC once every Swiss round is played (a Bye a win), ordered by points (3 a win, 1 a draw), then by wins. A Player who dropped before the last Swiss round has none. The Overview's What it takes to make Top 8 table reads, across the RCs of each number of Swiss rounds, how many Players on each Final record made Top 8 ("48 of 69"), from the best record down to the best one that never made it. Named so since Cut is avoided for the Top 8.
+_Avoid_: Cut, standing
 
 **Head-to-head**:
 The Matches two given Players played against each other, and the record they add up to.
@@ -110,7 +108,7 @@ _Avoid_: Max Elo, best rating
 ### Surfaces
 
 **Overview**:
-The landing page, in tables with no plots, two columns stacked under 1400px: RC history (each RC's Winner and Runner-up, its Field Size and its field by Experience as bars in its row) beside What it takes to make Top 8, both under the Format buttons; then Top 8 rate by Experience beside Played every RC, both across every RC.
+The landing page, in tables with no plots: RC history across the page under the Format buttons (each RC's Winner and Runner-up, its Field Size and its field by Experience as bars in its row); then three tables of ten rows side by side, stacked under 1400px, all across every RC: What it takes to make Top 8, Top 8 rate by Experience (with the Win rate at each RC played) and Played every RC.
 _Avoid_: Community page
 
 **Played every RC**:

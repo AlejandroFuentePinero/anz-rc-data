@@ -27,7 +27,6 @@
 <main>
 <div class="formats" id="formats"></div>
 
-<div class="two">
 <section class="panel">
 <h2>RC history</h2>
 <p class="legend" id="legend"></p>
@@ -38,24 +37,22 @@
 </table>
 </div>
 </section>
+
+<div class="three">
 <section class="panel">
 <h2>What it takes to make Top 8</h2>
-<p class="legend spacer">&nbsp;</p>
 <div class="scroll">
 <table class="paired" id="top-8-records">
-  <thead><tr><th>RC Cycle</th><th>Swiss rounds</th><th>Best record</th><th>Worst record in</th><th>Made it on that record</th></tr></thead>
+  <thead><tr><th>Swiss rounds</th><th>Final record</th><th>Made Top 8</th></tr></thead>
   <tbody id="records"></tbody>
 </table>
 </div>
 </section>
-</div>
-
-<div class="two">
 <section class="panel">
 <h2>Top 8 rate by Experience</h2>
 <div class="scroll">
 <table class="paired" id="experience-rates">
-  <thead><tr><th>RCs played</th><th>Players</th><th>Top 8s</th><th>Top 8 rate</th><th>Against a first RC</th></tr></thead>
+  <thead><tr><th>RCs played</th><th>Players</th><th>Win rate</th><th>Top 8s</th><th>Top 8 rate</th></tr></thead>
   <tbody id="top-8-rate"></tbody>
 </table>
 </div>
@@ -99,7 +96,6 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
   .then((responses) => Promise.all(responses.map((response) => response.json())))
   .then(([rcs, community]) => {
     const experience = Object.fromEntries(community.field_by_experience.map((rc) => [rc.cycle, rc]));
-    const records = Object.fromEntries(community.top_8_records.map((rc) => [rc.cycle, rc]));
     const biggest = Math.max(...rcs.map((rc) => rc.field_size));
 
     document.getElementById("legend").replaceChildren(...community.levels.map((level, j) => {
@@ -108,17 +104,22 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
       return span;
     }));
 
-    // Across every RC: the Top 8 rate at each RC played, and the Players at every RC. The Format filter leaves these.
+    // Across every RC, so the Format filter leaves these three: what it takes to make Top 8 by final Swiss record (the
+    // Swiss rounds named once, on the first row of their RCs), the rates at each RC played, and the Players at every RC.
+    community.top_8_by_record.forEach((row, j, rows) => {
+      addRow(document.getElementById("records"), [[rows[j - 1]?.swiss_rounds === row.swiss_rounds ? "" : row.swiss_rounds, "num"],
+        [row.record], [`${row.made} of ${row.of}`, "num"]]);
+    });
     for (const level of community.top_8_rate_by_experience) {
-      addRow(document.getElementById("top-8-rate"), [[level.rcs, "num"], [level.entries, "num"], [level.top_8s, "num"],
-        [`${level.rate}%`, "num"], [`×${level.vs_first.toFixed(1)}`, "num"]]);
+      addRow(document.getElementById("top-8-rate"), [[level.rcs, "num"], [level.entries, "num"], [`${level.win_rate}%`, "num"],
+        [level.top_8s, "num"], [`${level.rate}%`, "num"]]);
     }
     for (const p of community.played_every_rc) {
       addRow(document.getElementById("every-rc-rows"), [[link(p)], [p.rank, "num"], [p.rating, "num"], [p.record],
         [`${p.win_rate.rate}%`, "num"], [p.top_8s, "num"], [p.best_finish]]);
     }
 
-    // The Format filter: both per-RC tables.
+    // The Format filter: RC history.
     let view = "Global";
     const buttons = document.getElementById("formats");
     for (const name of ["Global", ...new Set(rcs.map((rc) => rc.format))]) {
@@ -131,9 +132,7 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
     function show() {
       for (const button of buttons.children) button.setAttribute("aria-pressed", button.dataset.view === view);
       const body = document.getElementById("rcs");
-      const recordBody = document.getElementById("records");
       body.replaceChildren();
-      recordBody.replaceChildren();
       for (const rc of rcs.filter((rc) => view === "Global" || rc.format === view)) {
         // Field Size with a bar to scale, the largest RC filling the column.
         const size = el("div", { className: "size" });
@@ -152,8 +151,6 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
         }));
         addRow(body, [[cycleLink(rc.cycle), "num"], [[rc.city, rc.date.slice(0, 4)].filter(Boolean).join(" ")], [rc.format],
           [link(rc.winner)], [link(rc.runner_up)], [size, "bar"], [stack, "bar"]]);
-        const r = records[rc.cycle];
-        addRow(recordBody, [[cycleLink(rc.cycle), "num"], [r.swiss_rounds, "num"], [r.best], [r.worst], [`${r.made} of ${r.on}`, "num"]]);
       }
     }
 

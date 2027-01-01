@@ -156,19 +156,21 @@ def test_the_overview_reads_its_four_tables_to_the_pick_with_no_plots(rendered):
     last = COMMUNITY["field_by_experience"][-1]
     assert f'data-tip="At their 2nd-3rd RC: {last["players"][1]} Players ({last["shares"][1]:g}%)"' in dom
 
-    # Each RC Cycle, in both per-RC tables, opens that RC's Top 8.
-    assert re.findall(r'<td class="num"><a href="top8\.html#(\d+)">\1</a></td>', dom) == [str(rc["cycle"]) for rc in RCS] * 2
-    assert headers(dom, 'id="top-8-records"') == ["RC Cycle", "Swiss rounds", "Best record", "Worst record in", "Made it on that record"]
+    # Each RC Cycle opens that RC's Top 8.
+    assert re.findall(r'<td class="num"><a href="top8\.html#(\d+)">\1</a></td>', dom) == [str(rc["cycle"]) for rc in RCS]
+    # What it takes, by final Swiss record across every RC: the Swiss rounds once, on the first row of its RCs.
+    assert headers(dom, 'id="top-8-records"') == ["Swiss rounds", "Final record", "Made Top 8"]
     records = rows(dom, "records")
-    assert len(records) == len(RCS)
-    assert records[0] == "1 8 7-0-1 6-1-1 5 of 5"
-    assert records[-1] == "13 9 7-0-2 7-2-0 1 of 12"
+    assert len(records) == 10
+    assert records[0] == "8 8-0-0 1 of 1"
+    assert records[4:7] == ["6-1-1 48 of 69", "6-2-0 0 of 147", "9 7-0-2 3 of 3"]
+    assert records[-1] == "6-2-1 0 of 8"
     assert "Swiss records" not in seen
 
-    assert headers(dom, 'id="experience-rates"') == ["RCs played", "Players", "Top 8s", "Top 8 rate", "Against a first RC"]
+    assert headers(dom, 'id="experience-rates"') == ["RCs played", "Players", "Win rate", "Top 8s", "Top 8 rate"]
     rates = rows(dom, "top-8-rate")
     assert [row.split()[0] for row in rates] == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"]
-    assert rates[0] == "1 755 14 1.9% ×1.0"
+    assert rates[0] == "1 755 44.2% 14 1.9%"
     assert "left out" not in seen
     assert "The 10+ row counts" not in seen
 
@@ -214,16 +216,12 @@ def test_the_top_8_draws_its_connectors_above_1200px_and_drops_them_at_1200px_an
     assert measured("top8.html", 1200, drawn("#bracket > svg path")) == 0
 
 
-# RC history as laid out: each row's Field Size and its bar's length, and the height of each of its rows beside the
-# What it takes to make Top 8 row it pairs with.
+# RC history as laid out: each row's Field Size and its bar's length.
 RC_HISTORY = """
   const rows = [...doc.querySelectorAll("#rcs tr")];
   if (!rows.length) return null;
-  const height = (row) => row.getBoundingClientRect().height;
   return {
     bars: rows.map((row) => [Number(row.querySelector(".size span").textContent), row.querySelector(".size i").getBoundingClientRect().width]),
-    rows: rows.map(height),
-    paired: [...doc.querySelectorAll("#records tr")].map(height),
   };
 """
 
@@ -240,7 +238,6 @@ def test_the_field_size_bars_scale_with_the_field_the_largest_rc_filling_the_col
         assert bar / longest == pytest.approx(size / biggest, abs=0.02), size
     if width == 1400:
         assert longest >= 60
-        assert laid_out["rows"] == laid_out["paired"]
 
 
 # How far each of the Overview's tables runs past its box, sideways.
@@ -266,11 +263,28 @@ TABLE_TOPS = """
 """
 
 
-def test_what_it_takes_to_make_top_8_starts_level_with_rc_history_beside_it_and_under_its_heading_when_stacked(measured):
+def test_the_three_tables_under_rc_history_start_level_side_by_side_and_under_their_headings_when_stacked(measured):
     side_by_side, stacked = measured("index.html", 1400, TABLE_TOPS), measured("index.html", 1300, TABLE_TOPS)
 
-    assert side_by_side["top-8-records"][0] == side_by_side["rc-history"][0]
-    assert stacked["top-8-records"][1] == stacked["experience-rates"][1]
+    assert side_by_side["top-8-records"][0] == side_by_side["experience-rates"][0] == side_by_side["every-rc"][0]
+    assert side_by_side["rc-history"][0] < side_by_side["top-8-records"][0]
+    assert stacked["top-8-records"][0] < stacked["experience-rates"][0] < stacked["every-rc"][0]
+    assert stacked["top-8-records"][1] == stacked["experience-rates"][1] == stacked["every-rc"][1]
+
+
+# The height of every row, heading row included, of the three tables under RC history.
+THREE_TABLES = """
+  if (!doc.querySelectorAll("#every-rc-rows tr").length) return null;
+  return ["top-8-records", "experience-rates", "every-rc"].map((id) =>
+    [...doc.querySelectorAll(`#${id} tr`)].map((row) => row.getBoundingClientRect().height));
+"""
+
+
+def test_the_three_tables_under_rc_history_read_row_for_row_ten_rows_each(measured):
+    records, rates, every = measured("index.html", 1400, THREE_TABLES)
+
+    assert len(records) == 11  # the heading row and ten rows
+    assert records == rates == every
 
 
 def test_the_leaderboard_shows_the_top_50_of_its_view(rendered):

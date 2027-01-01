@@ -517,46 +517,52 @@ def _points(record: list[int]) -> tuple[int, int]:
     return 3 * record[0] + record[2], record[0]
 
 
-# The Overview's note: how often these Swiss records made Top 8 across the RCs of this many Swiss rounds.
-NOTE_ROUNDS, NOTE_RECORDS = 8, ["6-1-1", "6-2-0"]
+def _top_8_by_record(cards: dict[str, dict], swiss_rounds: dict[int, int]) -> list[dict]:
+    """What it takes to make Top 8: across the RCs of each number of Swiss rounds, how many of the Players who
+    finished the Swiss on each record made it, from the best record down to the best one that never did.
+
+    Only a Player who played every Swiss round has a final record: one who dropped early is in none.
+    """
+    rows = []
+    for rounds in sorted(set(swiss_rounds.values())):
+        counts: dict[tuple[int, ...], list[int]] = {}
+        for cycle in (cycle for cycle, n in swiss_rounds.items() if n == rounds):
+            for record, made in _swiss_records(cards, cycle):
+                if sum(record) == rounds:
+                    count = counts.setdefault(tuple(record), [0, 0])
+                    count[0] += made
+                    count[1] += 1
+        for record in sorted(counts, key=lambda record: _points(list(record)), reverse=True):
+            made, of = counts[record]
+            rows.append({"swiss_rounds": rounds, "record": "-".join(map(str, record)), "made": made, "of": of})
+            if not made:
+                break
+    return rows
 
 
 def _community(rc_rows: list[dict], cards: dict[str, dict]) -> dict:
-    """The scene across every RC: each field by Experience, what it took to make each Top 8, the Top 8 rate at each
-    RC played, and the Players at every RC.
+    """The scene across every RC: each field by Experience, what it takes to make Top 8, the Top 8 rate and the Win
+    rate at each RC played, and the Players at every RC.
 
-    The rate leaves out the first RC, where everyone is at their first by construction, established Players too.
+    Both rates leave out the first RC, where everyone is at their first by construction, established Players too.
     """
     fields = {rc["cycle"]: [0] * len(LEVELS) for rc in rc_rows}
     entries, top_8s = [0] * len(EXPERIENCE_ROWS), [0] * len(EXPERIENCE_ROWS)  # an entry is one Player at one RC
+    wins, losses = [0] * len(EXPERIENCE_ROWS), [0] * len(EXPERIENCE_ROWS)
     for player in cards.values():
         for nth, rc in enumerate(player["rcs"], start=1):
             fields[rc["cycle"]][_level(nth)] += 1
             if rc["cycle"] != rc_rows[0]["cycle"]:
                 entries[min(nth, 10) - 1] += 1
                 top_8s[min(nth, 10) - 1] += rc["top_8"]
+                won, lost, _ = map(int, rc["record"].split("-"))
+                wins[min(nth, 10) - 1] += won
+                losses[min(nth, 10) - 1] += lost
 
-    def rate(top: int, n: int) -> dict:
-        """Top 8s over Entries, and how many times the rate at a first RC that is."""
-        if not n:
-            return {"top_8s": top, "entries": n, "rate": None, "vs_first": None}
-        first = top_8s[0] / entries[0] if entries[0] else 0
-        return {"top_8s": top, "entries": n, "rate": round(100 * top / n, 1), "vs_first": round(top / n / first, 1) if first else None}
-
-    top_8_records, note = [], {record: {"made": 0, "of": 0} for record in NOTE_RECORDS}
-    for rc in rc_rows:
-        cycle = rc["cycle"]
-        swiss_rounds = len({m["round"] for p in cards.values() for m in p["matches"] if m["cycle"] == cycle and not m["playoff"]})
-        field = _swiss_records(cards, cycle)
-        top = sorted((record for record, made in field if made), key=_points)
-        on_line = [made for record, made in field if _points(record)[0] == _points(top[0])[0]]
-        top_8_records.append({"cycle": cycle, "swiss_rounds": swiss_rounds, "best": "-".join(map(str, top[-1])),
-                              "worst": "-".join(map(str, top[0])), "made": sum(on_line), "on": len(on_line)})
-        if swiss_rounds == NOTE_ROUNDS:
-            for record, made in field:
-                if (shown := "-".join(map(str, record))) in note:
-                    note[shown]["made"] += made
-                    note[shown]["of"] += 1
+    swiss_rounds = {
+        rc["cycle"]: len({m["round"] for p in cards.values() for m in p["matches"] if m["cycle"] == rc["cycle"] and not m["playoff"]})
+        for rc in rc_rows
+    }
 
     every_rc = [player for player in cards.values() if len(player["rcs"]) == len(rc_rows)]
     every_rc.sort(key=lambda player: (-player["ratings"]["Global"]["rating"], player["name"]))
@@ -566,9 +572,11 @@ def _community(rc_rows: list[dict], cards: dict[str, dict]) -> dict:
             {"cycle": cycle, "players": counts, "shares": [round(100 * n / sum(counts), 1) for n in counts]}
             for cycle, counts in fields.items()
         ],
-        "top_8_records": top_8_records,
-        "made_top_8_at_8_rounds": note,
-        "top_8_rate_by_experience": [{"rcs": rcs_} | rate(top, n) for rcs_, top, n in zip(EXPERIENCE_ROWS, top_8s, entries)],
+        "top_8_by_record": _top_8_by_record(cards, swiss_rounds),
+        "top_8_rate_by_experience": [
+            {"rcs": rcs_, "top_8s": top, "entries": n, "rate": round(100 * top / n, 1) if n else None, "win_rate": _win_rate(won, lost)["rate"]}
+            for rcs_, top, n, won, lost in zip(EXPERIENCE_ROWS, top_8s, entries, wins, losses)
+        ],
         "played_every_rc": [
             {"slug": player["slug"], "name": player["name"], "rank": player["summary"]["Global"]["rank"],
              "rating": player["ratings"]["Global"]["rating"]}

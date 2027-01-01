@@ -253,11 +253,11 @@ def test_the_top_8_rate_by_experience_leaves_out_the_first_rc_where_everyone_was
     )
 
     community = bundle.community()
-    # Each RC played's rate, and how many times the rate at a first RC it is; one row per RC played to 9, then 10+.
+    # Each RC played's Top 8 rate and Win rate; one row per RC played to 9, then 10+.
     assert community["top_8_rate_by_experience"] == [
-        {"rcs": "1", "top_8s": 1, "entries": 2, "rate": 50.0, "vs_first": 1.0},  # n1 of n1, n2
-        {"rcs": "2", "top_8s": 7, "entries": 8, "rate": 87.5, "vs_first": 1.8},  # p2 to p8 of p1 to p8; 87.5 / 50 = 1.75
-    ] + [{"rcs": rcs, "top_8s": 0, "entries": 0, "rate": None, "vs_first": None} for rcs in ["3", "4", "5", "6", "7", "8", "9", "10+"]]
+        {"rcs": "1", "top_8s": 1, "entries": 2, "rate": 50.0, "win_rate": 50.0},  # n1 of n1, n2; n1 won, n2 lost
+        {"rcs": "2", "top_8s": 7, "entries": 8, "rate": 87.5, "win_rate": 50.0},  # p2 to p8 of p1 to p8; p2 won, p1 lost
+    ] + [{"rcs": rcs, "top_8s": 0, "entries": 0, "rate": None, "win_rate": None} for rcs in ["3", "4", "5", "6", "7", "8", "9", "10+"]]
 
 
 def test_every_match_class_shows_its_result_and_only_played_matches_and_intentional_draws_count_in_the_record(tmp_path):
@@ -1073,7 +1073,7 @@ def test_a_bye_of_either_kind_is_a_win_in_every_record_and_win_rate_but_moves_no
 # The Overview's figures (issue #15), published by the build so the page computes nothing.
 
 
-def test_each_rc_gives_the_best_and_worst_swiss_records_in_its_top_8_and_how_many_on_the_worst_made_it(tmp_path):
+def test_what_it_takes_reads_each_final_swiss_record_down_to_the_best_that_never_made_top_8(tmp_path):
     a, b, c, d, e, f, g, h, i, j, k = ((f"p{n}", f"Player {n}") for n in "abcdefghijk")
     rounds = [
         (SWISS, [played(a, d, 2, 0), played(b, f, 2, 0), played(c, g, 2, 0), played(h, j, 2, 0), played(i, k, 2, 0), bye(e)]),
@@ -1083,14 +1083,18 @@ def test_each_rc_gives_the_best_and_worst_swiss_records_in_its_top_8_and_how_man
 
     bundle = run_build(tmp_path, [(1, "Modern", rounds, final)])
 
-    # Swiss records: a and b 2-0-0, c 1-0-1, d to i 1-1-0 (e and g with a Bye as their win). The Top 8 runs a to h, so
-    # its worst is 1-1-0, and i finished on the same 3 points and missed: 5 of the 6 on it made Top 8.
-    assert bundle.community()["top_8_records"] == [
-        {"cycle": 1, "swiss_rounds": 2, "best": "2-0-0", "worst": "1-1-0", "made": 5, "on": 6},
+    # Swiss records: a and b 2-0-0, c 1-0-1, d to i 1-1-0 (e and g with a Bye as their win), k 0-1-1, j 0-2-0. The
+    # Top 8 runs a to h, so i missed on 1-1-0. Ordered by points, then wins, and cut after 0-1-1, the best record
+    # that never made it: j's 0-2-0 is not listed.
+    assert bundle.community()["top_8_by_record"] == [
+        {"swiss_rounds": 2, "record": "2-0-0", "made": 2, "of": 2},
+        {"swiss_rounds": 2, "record": "1-0-1", "made": 1, "of": 1},
+        {"swiss_rounds": 2, "record": "1-1-0", "made": 5, "of": 6},
+        {"swiss_rounds": 2, "record": "0-1-1", "made": 0, "of": 1},
     ]
 
 
-def test_the_note_counts_how_often_6_1_1_and_6_2_0_made_top_8_across_the_8_round_rcs(tmp_path):
+def test_what_it_takes_groups_the_rcs_by_their_swiss_rounds_and_counts_only_players_who_played_them_all(tmp_path):
     x, y, z = ("x", "X"), ("y", "Y"), ("z", "Z")
     filler = lambda rank: (f"c1x{rank}", f"Filler 1 {rank}")
     # Eight Swiss rounds, each against a fresh filler: x and y go 6-1-1, z goes 6-2-0; x makes Top 8, y and z miss.
@@ -1102,11 +1106,17 @@ def test_the_note_counts_how_often_6_1_1_and_6_2_0_made_top_8_across_the_8_round
         for r in range(8)
     ]
     standings = field(1, 40, {1: x, 9: y, 10: z})
-    short = (2, "Modern", [(SWISS, [played(y, z, 0, 2)])], field(2, 9, {1: y, 9: z}))  # a 1-round RC counts in neither
+    short = (2, "Modern", [(SWISS, [played(y, z, 0, 2)])], field(2, 9, {1: y, 9: z}))  # a 1-round RC, read on its own
 
     bundle = run_build(tmp_path, [(1, "Modern", rounds, standings), short])
 
-    assert bundle.community()["made_top_8_at_8_rounds"] == {"6-1-1": {"made": 1, "of": 2}, "6-2-0": {"made": 0, "of": 1}}
+    # The fillers each played one of the eight rounds, so none has a final record. In the 1-round RC z won and
+    # finished 9th, so 1-0-0 never made it and the list stops there, before y's 0-1-0.
+    assert bundle.community()["top_8_by_record"] == [
+        {"swiss_rounds": 1, "record": "1-0-0", "made": 0, "of": 1},
+        {"swiss_rounds": 8, "record": "6-1-1", "made": 1, "of": 2},
+        {"swiss_rounds": 8, "record": "6-2-0", "made": 0, "of": 1},
+    ]
 
 
 def test_the_top_8_rate_reads_each_rc_played_to_9_then_10_plus_and_the_players_at_every_rc_are_listed_by_rating(tmp_path):
@@ -1121,11 +1131,11 @@ def test_the_top_8_rate_reads_each_rc_played_to_9_then_10_plus_and_the_players_a
     rates = {row["rcs"]: row for row in community["top_8_rate_by_experience"]}
     # From Cycle 2: 8 fillers a RC for 10 RCs, 7 of them in the Top 8 (ranks 2 to 8), then Cycle 12's Cal, Dee and six
     # fillers, 7 of them in it (ranks 1, 2 and 4 to 8).
-    assert rates["1"] == {"rcs": "1", "top_8s": 77, "entries": 88, "rate": 87.5, "vs_first": 1.0}
-    # Ana and Ben at their 2nd to 9th RC, Ana in the Top 8 each time: 50 / 87.5 = 0.57.
-    assert rates["2"] == rates["9"] | {"rcs": "2"} == {"rcs": "2", "top_8s": 1, "entries": 2, "rate": 50.0, "vs_first": 0.6}
+    assert rates["1"] == {"rcs": "1", "top_8s": 77, "entries": 88, "rate": 87.5, "win_rate": 50.0}
+    # Ana and Ben at their 2nd to 9th RC, Ana in the Top 8 each time and beating Ben each time.
+    assert rates["2"] == rates["9"] | {"rcs": "2"} == {"rcs": "2", "top_8s": 1, "entries": 2, "rate": 50.0, "win_rate": 50.0}
     # Their 10th to 12th RCs, each Player once per RC.
-    assert rates["10+"] == {"rcs": "10+", "top_8s": 3, "entries": 6, "rate": 50.0, "vs_first": 0.6}
+    assert rates["10+"] == {"rcs": "10+", "top_8s": 3, "entries": 6, "rate": 50.0, "win_rate": 50.0}
     ana, ben = bundle.card("ana"), bundle.card("ben")
     assert community["played_every_rc"] == [
         {"slug": "ana", "name": "Ana Lopez", "rank": 1, "rating": ana["ratings"]["Global"]["rating"], "record": "12-0-0",
