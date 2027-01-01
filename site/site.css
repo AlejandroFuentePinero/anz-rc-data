@@ -138,10 +138,10 @@ tr.rounds table { background: var(--raised); border-radius: 8px; }
 .matches h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin: 14px 0 8px; font-size: 17px; font-weight: 650; }
 .matches .record-pill { margin-left: 6px; padding: 2px 8px; border-radius: 6px; background: var(--raised); border: 0.5px solid var(--rule-strong); font-size: 15px; }
 
-/* Overview: RC history across the page, then three tables of ten rows side by side, stacked under 1400px, where they no
-   longer fit. The three share their row heights, so each row reads straight across, and their cells don't wrap. */
-.three { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) minmax(0, 11fr); gap: 0 32px; align-items: start; }
-@media (max-width: 1399px) { .three { grid-template-columns: minmax(0, 1fr); } }
+/* Overview: under RC history a plot on one half of the page and two tables on the other, stacked under 1100px. The
+   tables' cells don't wrap, so their rows keep one height and the plot can be drawn as tall as the two of them. */
+.halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+@media (max-width: 1099.98px) { .halves { grid-template-columns: minmax(0, 1fr); } }
 /* Tall enough for a heading on two lines, so a table whose headings wrap stays level with one whose headings do not. */
 .paired th { height: 58px; }
 .paired td { height: 38px; white-space: nowrap; }

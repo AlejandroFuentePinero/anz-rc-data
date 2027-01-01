@@ -37,7 +37,7 @@ A Player at their first RC.
 _Avoid_: Debutant, first-timer
 
 **Experience**:
-How many RCs an RC is for a Player (their 1st, their 9th), counted across every Format. The Field by Experience bars read it in four levels: 1st, 2nd-3rd, 4th-7th and 8th+. The Top 8 rate by Experience table reads it RC by RC from 1 to 9, then 10+.
+How many RCs an RC is for a Player (their 1st, their 9th), counted across every Format. The Field by Experience bars read it in four levels: 1st, 2nd-3rd, 4th-7th and 8th+. The Overview's plot of Win rate and Top 8 rate by Experience reads it RC by RC from 1 to 9, then 10+.
 _Avoid_: Seniority, maturity
 
 ### Results
@@ -67,7 +67,7 @@ Match wins over wins plus losses (66-31-3 is 68%), a Bye counted as a win: every
 _Avoid_: Match win percentage, MWP
 
 **Top 8 rate**:
-Top 8s over RCs played: a Player's own (3 of 7), or every Entry's at one RC played (14 of 755 at a first RC). Top 8 rate by Experience heads that count **Players**: a Player counts once for each RC they played, so the 10+ row counts a Player once for each RC from their 10th. It counts every Player who played an RC, not only those in its final standings, so an RC whose final standings miss a Player counts one more than its Field Size.
+Top 8s over RCs played: a Player's own (3 of 7), or every Entry's at one RC played (14 of 755 at a first RC). The Overview's plot of it by Experience names that count **Players** under the pointer: a Player counts once for each RC they played, so the 10+ row counts a Player once for each RC from their 10th. It counts every Player who played an RC, not only those in its final standings, so an RC whose final standings miss a Player counts one more than its Field Size.
 
 **Entry**:
 One Player at one RC. A Player at two RCs is two Entries.
@@ -90,7 +90,10 @@ A Player's median Finish as a share of the Field Size, read as the share of the 
 _Avoid_: Average finish, mean placement
 
 **Final record**:
-A Player's Swiss record at an RC once every Swiss round is played (a Bye a win), ordered by points (3 a win, 1 a draw), then by wins. A Player who dropped before the last Swiss round has none. The Overview's What it takes to make Top 8 table reads, across the RCs of each number of Swiss rounds, how many Players on each Final record made Top 8 ("48 of 69"), from the best record down to the best one that never made it. Named so since Cut is avoided for the Top 8.
+A Player's Swiss record at an RC once every Swiss round is played (a Bye a win), ordered by points (3 a win, 1 a draw), then by wins. A Player who dropped before the last Swiss round has none. The Overview's What it takes to make Top 8 table reads, across every RC whatever its Swiss rounds, the share of Players who made Top 8 on a Final record of no losses, one loss, one loss and a draw, or two losses, as a whole percent. Named so since Cut is avoided for the Top 8.
+
+**Top 8 chances by round**:
+After each Swiss round before the last of the shortest RC, across every RC: the share of the unbeaten Players, and of those on one loss, who went on to make Top 8. A Player counts after a round if they played every round so far with no draw (a Bye a win) and played the next round too, so one who dropped is not counted as still in the running.
 _Avoid_: Cut, standing
 
 **Head-to-head**:
@@ -108,7 +111,7 @@ _Avoid_: Max Elo, best rating
 ### Surfaces
 
 **Overview**:
-The landing page, in tables with no plots: RC history across the page under the Format buttons (each RC's Winner and Runner-up, its Field Size and its field by Experience as bars in its row); then three tables of ten rows side by side, stacked under 1400px, all across every RC: What it takes to make Top 8, Top 8 rate by Experience (with the Win rate at each RC played) and Played every RC.
+The landing page: RC history across the page under the Format buttons (each RC's Winner and Runner-up, its Field Size and its field by Experience as bars in its row); then, all across every RC, one plot on half the page (Win rate over Top 8 rate at each RC played, two rows on one axis) beside What it takes to make Top 8 and Top 8 chances by round, stacked under 1100px; then Played every RC across the page.
 _Avoid_: Community page
 
 **Played every RC**:

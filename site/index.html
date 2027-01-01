@@ -11,6 +11,7 @@
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 </head>
 <body>
 <header class="site">
@@ -38,25 +39,33 @@
 </div>
 </section>
 
-<div class="three">
+<div class="halves">
+<section class="panel">
+<h2>Win rate and Top 8 rate by Experience</h2>
+<div class="plot"><div id="by-experience"></div></div>
+</section>
+<div>
 <section class="panel">
 <h2>What it takes to make Top 8</h2>
 <div class="scroll">
 <table class="paired" id="top-8-records">
-  <thead><tr><th>Swiss rounds</th><th>Final record</th><th>Made Top 8</th></tr></thead>
+  <thead><tr><th>Final record</th><th>Made Top 8</th></tr></thead>
   <tbody id="records"></tbody>
 </table>
 </div>
 </section>
 <section class="panel">
-<h2>Top 8 rate by Experience</h2>
+<h2>Top 8 chances by round</h2>
 <div class="scroll">
-<table class="paired" id="experience-rates">
-  <thead><tr><th>RCs played</th><th>Players</th><th>Win rate</th><th>Top 8s</th><th>Top 8 rate</th></tr></thead>
-  <tbody id="top-8-rate"></tbody>
+<table class="paired" id="top-8-chances">
+  <thead><tr><th>After round</th><th>Unbeaten</th><th>One loss</th></tr></thead>
+  <tbody id="chances"></tbody>
 </table>
 </div>
 </section>
+</div>
+</div>
+
 <section class="panel">
 <h2>Played every RC</h2>
 <div class="scroll">
@@ -66,7 +75,6 @@
 </table>
 </div>
 </section>
-</div>
 </main>
 <footer class="site"><p><span>Contact: <a href="mailto:alejandrofuentepinero@gmail.com">alejandrofuentepinero@gmail.com</a></span> · <span>Discord: alejandrofp92</span> · <span>Ratings follow the <a href="https://mtgeloproject.net/">MTG Elo Project</a></span> · <span>Also by me: <a href="https://www.7phgraph.com/">7PH Graph</a></span></p></footer>
 <script src="site.js"></script>
@@ -104,15 +112,14 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
       return span;
     }));
 
-    // Across every RC, so the Format filter leaves these three: what it takes to make Top 8 by final Swiss record (the
-    // Swiss rounds named once, on the first row of their RCs), the rates at each RC played, and the Players at every RC.
-    community.top_8_by_record.forEach((row, j, rows) => {
-      addRow(document.getElementById("records"), [[rows[j - 1]?.swiss_rounds === row.swiss_rounds ? "" : row.swiss_rounds, "num"],
-        [row.record], [`${row.made} of ${row.of}`, "num"]]);
-    });
-    for (const level of community.top_8_rate_by_experience) {
-      addRow(document.getElementById("top-8-rate"), [[level.rcs, "num"], [level.entries, "num"], [`${level.win_rate}%`, "num"],
-        [level.top_8s, "num"], [`${level.rate}%`, "num"]]);
+    // Across every RC, so the Format filter leaves these: what it takes to make Top 8 by final Swiss record, the
+    // chances of it after each round, the rates at each RC played, and the Players at every RC.
+    const percent = (share) => (share.rate == null ? "-" : `${share.rate}%`);
+    for (const row of community.top_8_by_record) {
+      addRow(document.getElementById("records"), [[row.record], [percent(row), "num"]]);
+    }
+    for (const row of community.top_8_chances_by_round) {
+      addRow(document.getElementById("chances"), [[row.round, "num"], [percent(row.unbeaten), "num"], [percent(row.one_loss), "num"]]);
     }
     for (const p of community.played_every_rc) {
       addRow(document.getElementById("every-rc-rows"), [[link(p)], [p.rank, "num"], [p.rating, "num"], [p.record],
@@ -155,6 +162,35 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
     }
 
     show();
+
+    // Win rate over Top 8 rate at each RC played: one plot of two rows on one axis. Beside the two tables it is as
+    // tall as both; stacked under them it takes a height of its own.
+    const levels = community.top_8_rate_by_experience;
+    const box = document.getElementById("by-experience");
+    const beside = matchMedia("(min-width: 1100px)");
+    function plot() {
+      const sheet = box.parentElement.getBoundingClientRect();
+      const tables = document.getElementById("top-8-chances").closest(".scroll").getBoundingClientRect();
+      const line = (y, name, yaxis) => ({
+        x: levels.map((level) => level.rcs), y, yaxis, mode: "lines+markers", line: { color: "#141413", width: 2 },
+        marker: { size: 8, color: "#141413" }, customdata: levels.map((level) => [level.entries, level.top_8s]),
+        hovertemplate: `RC %{x}: ${name} %{y}%<br>%{customdata[0]} Players, %{customdata[1]} Top 8s<extra></extra>`,
+      });
+      drawPlot("by-experience", [
+        line(levels.map((level) => level.win_rate), "Win rate", "y"),
+        line(levels.map((level) => level.rate), "Top 8 rate", "y2"),
+      ], {
+        // The sheet's own padding and border come off the height it is given.
+        height: beside.matches ? tables.bottom - sheet.top - (sheet.height - box.getBoundingClientRect().height) : 424,
+        showlegend: false, margin: { t: 12, r: 12, b: 48, l: 56 },
+        xaxis: { title: { text: "RCs played" }, type: "category", anchor: "y2" },
+        yaxis: { title: { text: "Win rate (%)" }, dtick: 5, domain: [0.54, 1] },
+        yaxis2: { title: { text: "Top 8 rate (%)" }, dtick: 2, rangemode: "tozero", domain: [0, 0.46] },
+        shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, yref: "y", y0: 50, y1: 50, line: { color: "#9C9A92", width: 1, dash: "dash" } }],
+      }, 13);
+    }
+    plot();
+    beside.addEventListener("change", plot);
   });
 </script>
 </body>

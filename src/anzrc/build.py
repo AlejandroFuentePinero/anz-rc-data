@@ -512,37 +512,64 @@ def _swiss_records(cards: dict[str, dict], cycle: int) -> list[tuple[list[int], 
     return field
 
 
-def _points(record: list[int]) -> tuple[int, int]:
-    """A Swiss record's standing: its points (3 a win, 1 a draw), then its wins."""
-    return 3 * record[0] + record[2], record[0]
+def _made(made: int, of: int) -> dict:
+    """How many of some Players made Top 8, and that share as a whole percent."""
+    return {"made": made, "of": of, "rate": round(100 * made / of) if of else None}
+
+
+# What it takes to make Top 8: each row's name, and the losses and draws of the Final records it counts.
+FINAL_RECORDS = [
+    ("No losses", lambda losses, draws: losses == 0),
+    ("One loss", lambda losses, draws: (losses, draws) == (1, 0)),
+    ("One loss and a draw", lambda losses, draws: (losses, draws) == (1, 1)),
+    ("Two losses", lambda losses, draws: (losses, draws) == (2, 0)),
+]
 
 
 def _top_8_by_record(cards: dict[str, dict], swiss_rounds: dict[int, int]) -> list[dict]:
-    """What it takes to make Top 8: across the RCs of each number of Swiss rounds, how many of the Players who
-    finished the Swiss on each record made it, from the best record down to the best one that never did.
+    """What it takes to make Top 8: across every RC, how many of the Players who finished the Swiss with no losses,
+    one loss, one loss and a draw, or two losses made it.
 
     Only a Player who played every Swiss round has a final record: one who dropped early is in none.
     """
-    rows = []
-    for rounds in sorted(set(swiss_rounds.values())):
-        counts: dict[tuple[int, ...], list[int]] = {}
-        for cycle in (cycle for cycle, n in swiss_rounds.items() if n == rounds):
-            for record, made in _swiss_records(cards, cycle):
-                if sum(record) == rounds:
-                    count = counts.setdefault(tuple(record), [0, 0])
-                    count[0] += made
-                    count[1] += 1
-        for record in sorted(counts, key=lambda record: _points(list(record)), reverse=True):
-            made, of = counts[record]
-            rows.append({"swiss_rounds": rounds, "record": "-".join(map(str, record)), "made": made, "of": of})
-            if not made:
-                break
-    return rows
+    counts = [[0, 0] for _ in FINAL_RECORDS]
+    for cycle, rounds in swiss_rounds.items():
+        for record, made in _swiss_records(cards, cycle):
+            if sum(record) == rounds:
+                for count, (_, counted) in zip(counts, FINAL_RECORDS):
+                    if counted(record[1], record[2]):
+                        count[0] += made
+                        count[1] += 1
+    return [{"record": name} | _made(*count) for (name, _), count in zip(FINAL_RECORDS, counts)]
+
+
+def _top_8_chances_by_round(cards: dict[str, dict], swiss_rounds: dict[int, int]) -> list[dict]:
+    """After each Swiss round before the last of the shortest RC, across every RC: how many of the unbeaten Players
+    and of those on one loss went on to make Top 8.
+
+    A Player counts after a round if they played every round so far with no draw (a Bye a win) and played the next
+    round too, so one who dropped is not counted as still in the running.
+    """
+    rounds = range(1, min(swiss_rounds.values()))
+    counts = {n: [[0, 0], [0, 0]] for n in rounds}  # by losses so far: [made, of]
+    for player in cards.values():
+        for rc in player["rcs"]:
+            results = {
+                int(m["round"].split()[1]): m["result"]
+                for m in player["matches"] if m["cycle"] == rc["cycle"] and not m["playoff"]
+            }
+            for n in rounds:
+                so_far = [results.get(r) for r in range(1, n + 1)]
+                losses = so_far.count("Loss")
+                if n + 1 in results and losses <= 1 and all(result in ("Win", "Bye", "Loss") for result in so_far):
+                    counts[n][losses][0] += rc["top_8"]
+                    counts[n][losses][1] += 1
+    return [{"round": n, "unbeaten": _made(*counts[n][0]), "one_loss": _made(*counts[n][1])} for n in rounds]
 
 
 def _community(rc_rows: list[dict], cards: dict[str, dict]) -> dict:
-    """The scene across every RC: each field by Experience, what it takes to make Top 8, the Top 8 rate and the Win
-    rate at each RC played, and the Players at every RC.
+    """The scene across every RC: each field by Experience, what it takes to make Top 8 and the chances of it after
+    each round, the Top 8 rate and the Win rate at each RC played, and the Players at every RC.
 
     Both rates leave out the first RC, where everyone is at their first by construction, established Players too.
     """
@@ -573,6 +600,7 @@ def _community(rc_rows: list[dict], cards: dict[str, dict]) -> dict:
             for cycle, counts in fields.items()
         ],
         "top_8_by_record": _top_8_by_record(cards, swiss_rounds),
+        "top_8_chances_by_round": _top_8_chances_by_round(cards, swiss_rounds),
         "top_8_rate_by_experience": [
             {"rcs": rcs_, "top_8s": top, "entries": n, "rate": round(100 * top / n, 1) if n else None, "win_rate": _win_rate(won, lost)["rate"]}
             for rcs_, top, n, won, lost in zip(EXPERIENCE_ROWS, top_8s, entries, wins, losses)

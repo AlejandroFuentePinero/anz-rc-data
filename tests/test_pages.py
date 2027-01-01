@@ -133,13 +133,13 @@ def rows(dom: str, body: str) -> list[str]:
     return [text(row) for row in re.findall(r"<tr\b.*?</tr>", tbody, flags=re.S)]
 
 
-def test_the_overview_reads_its_four_tables_to_the_pick_with_no_plots(rendered):
+def test_the_overview_reads_its_four_tables_and_its_one_plot_to_the_pick(rendered):
     dom = rendered("index.html")
     seen = text(dom)
 
-    assert re.findall(r"<h2>([^<]*)</h2>", dom) == ["RC history", "What it takes to make Top 8", "Top 8 rate by Experience", "Played every RC"]
+    assert re.findall(r"<h2>([^<]*)</h2>", dom) == [
+        "RC history", "Win rate and Top 8 rate by Experience", "What it takes to make Top 8", "Top 8 chances by round", "Played every RC"]
     assert re.findall(r"<button[^>]*>([^<]*)</button>", dom) == ["All", "Pioneer", "Standard", "Modern"]
-    assert "plotly" not in dom and 'class="plot"' not in dom
     assert "Global" not in seen
     assert "Cycle" not in seen.replace("RC Cycle", "")
 
@@ -158,21 +158,20 @@ def test_the_overview_reads_its_four_tables_to_the_pick_with_no_plots(rendered):
 
     # Each RC Cycle opens that RC's Top 8.
     assert re.findall(r'<td class="num"><a href="top8\.html#(\d+)">\1</a></td>', dom) == [str(rc["cycle"]) for rc in RCS]
-    # What it takes, by final Swiss record across every RC: the Swiss rounds once, on the first row of its RCs.
-    assert headers(dom, 'id="top-8-records"') == ["Swiss rounds", "Final record", "Made Top 8"]
-    records = rows(dom, "records")
-    assert len(records) == 10
-    assert records[0] == "8 8-0-0 1 of 1"
-    assert records[4:7] == ["6-1-1 48 of 69", "6-2-0 0 of 147", "9 7-0-2 3 of 3"]
-    assert records[-1] == "6-2-1 0 of 8"
-    assert "Swiss records" not in seen
+    # What it takes, by final Swiss record across every RC, and the chances after each round before the last.
+    assert headers(dom, 'id="top-8-records"') == ["Final record", "Made Top 8"]
+    assert rows(dom, "records") == ["No losses 100%", "One loss 100%", "One loss and a draw 74%", "Two losses 1%"]
+    assert headers(dom, 'id="top-8-chances"') == ["After round", "Unbeaten", "One loss"]
+    chances = rows(dom, "chances")
+    assert [row.split()[0] for row in chances] == ["1", "2", "3", "4", "5", "6", "7"]
+    assert chances[0] == "1 8% 1%" and chances[-1] == "7 100% 64%"
+    assert " of " not in " ".join(rows(dom, "records") + chances)
 
-    assert headers(dom, 'id="experience-rates"') == ["RCs played", "Players", "Win rate", "Top 8s", "Top 8 rate"]
-    rates = rows(dom, "top-8-rate")
-    assert [row.split()[0] for row in rates] == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"]
-    assert rates[0] == "1 755 44.2% 14 1.9%"
-    assert "left out" not in seen
-    assert "The 10+ row counts" not in seen
+    # Win rate over Top 8 rate at each RC played, as one plot of two rows on one axis; the table it replaced is gone.
+    assert 'id="experience-rates"' not in dom
+    plot = text(re.search(r'<div id="by-experience".*?</section>', dom, flags=re.S).group(0))
+    assert "Win rate (%)" in plot and "Top 8 rate (%)" in plot and plot.count("RCs played") == 1
+    assert "10+" in plot
 
     assert headers(dom, 'id="every-rc"') == ["Player", "ANZ Rank", "Rating", "W-L-D", "Win rate", "Top 8s", "Best Finish"]
     every = rows(dom, "every-rc-rows")
@@ -250,41 +249,35 @@ OVERFLOW = """
 
 @pytest.mark.parametrize("width", [1101, 1200, 1300, 1400])
 def test_no_overview_table_scrolls_sideways_on_a_laptop_or_desktop_screen(measured, width):
-    assert measured("index.html", width, OVERFLOW) == {"rc-history": 0, "top-8-records": 0, "experience-rates": 0, "every-rc": 0}
+    assert measured("index.html", width, OVERFLOW) == {"rc-history": 0, "top-8-records": 0, "top-8-chances": 0, "every-rc": 0}
 
 
-# Where each Overview table's box starts, and how far below its heading.
-TABLE_TOPS = """
-  if (!doc.querySelectorAll("#every-rc-rows tr").length) return null;
-  return Object.fromEntries([...doc.querySelectorAll("main .scroll")].map((box) => {
-    const top = box.getBoundingClientRect().top;
-    return [box.querySelector("table").id, [top, top - box.closest("section").querySelector("h2").getBoundingClientRect().bottom]];
-  }));
+# The top and bottom of the plot's sheet and of each table's box under RC history, once the plot has drawn its points.
+UNDER_RC_HISTORY = """
+  const points = doc.querySelectorAll("#by-experience .point").length;
+  if (!doc.querySelectorAll("#every-rc-rows tr").length || !points) return null;
+  const span = (box) => [box.getBoundingClientRect().top, box.getBoundingClientRect().bottom];
+  const table = (id) => span(doc.getElementById(id).closest(".scroll"));
+  return { points, plot: span(doc.getElementById("by-experience").parentElement), records: table("top-8-records"),
+    chances: table("top-8-chances"), every: table("every-rc") };
 """
 
 
-def test_the_three_tables_under_rc_history_start_level_side_by_side_and_under_their_headings_when_stacked(measured):
-    side_by_side, stacked = measured("index.html", 1400, TABLE_TOPS), measured("index.html", 1300, TABLE_TOPS)
+def test_the_plot_fills_the_height_of_the_two_tables_beside_it_and_played_every_rc_runs_below(measured):
+    laid_out = measured("index.html", 1400, UNDER_RC_HISTORY)
 
-    assert side_by_side["top-8-records"][0] == side_by_side["experience-rates"][0] == side_by_side["every-rc"][0]
-    assert side_by_side["rc-history"][0] < side_by_side["top-8-records"][0]
-    assert stacked["top-8-records"][0] < stacked["experience-rates"][0] < stacked["every-rc"][0]
-    assert stacked["top-8-records"][1] == stacked["experience-rates"][1] == stacked["every-rc"][1]
-
-
-# The height of every row, heading row included, of the three tables under RC history.
-THREE_TABLES = """
-  if (!doc.querySelectorAll("#every-rc-rows tr").length) return null;
-  return ["top-8-records", "experience-rates", "every-rc"].map((id) =>
-    [...doc.querySelectorAll(`#${id} tr`)].map((row) => row.getBoundingClientRect().height));
-"""
+    assert laid_out["points"] == 20  # ten RCs played, in each of the two rows
+    assert laid_out["plot"][0] == laid_out["records"][0]
+    assert laid_out["records"][1] < laid_out["chances"][0]
+    assert laid_out["plot"][1] == pytest.approx(laid_out["chances"][1], abs=1)
+    assert laid_out["every"][0] > laid_out["chances"][1]
 
 
-def test_the_three_tables_under_rc_history_read_row_for_row_ten_rows_each(measured):
-    records, rates, every = measured("index.html", 1400, THREE_TABLES)
+def test_the_plot_and_the_tables_under_rc_history_stack_on_a_narrow_screen(measured):
+    laid_out = measured("index.html", 1000, UNDER_RC_HISTORY)
 
-    assert len(records) == 11  # the heading row and ten rows
-    assert records == rates == every
+    assert laid_out["plot"][1] < laid_out["records"][0] < laid_out["chances"][0] < laid_out["every"][0]
+    assert laid_out["plot"][1] - laid_out["plot"][0] == pytest.approx(440, abs=4)
 
 
 def test_the_leaderboard_shows_the_top_50_of_its_view(rendered):

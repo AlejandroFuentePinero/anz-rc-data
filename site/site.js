@@ -36,6 +36,7 @@ function drawPlot(id, data, layout, size) {
     paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
     xaxis: withAxis({ ...axis, showgrid: false }, layout.xaxis),
     yaxis: withAxis(axis, layout.yaxis),
+    ...(layout.yaxis2 && { yaxis2: withAxis(axis, layout.yaxis2) }),
   }, { displayModeBar: false });
   fitToColumn(box);
 }

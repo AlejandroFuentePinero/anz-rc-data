@@ -204,64 +204,121 @@
  ],
  "top_8_by_record": [
   {
-   "swiss_rounds": 8,
-   "record": "8-0-0",
-   "made": 1,
-   "of": 1
+   "record": "No losses",
+   "made": 24,
+   "of": 24,
+   "rate": 100
   },
   {
-   "swiss_rounds": 8,
-   "record": "7-0-1",
-   "made": 4,
-   "of": 4
-  },
-  {
-   "swiss_rounds": 8,
-   "record": "7-1-0",
+   "record": "One loss",
    "made": 19,
-   "of": 19
+   "of": 19,
+   "rate": 100
   },
   {
-   "swiss_rounds": 8,
-   "record": "6-0-2",
-   "made": 16,
-   "of": 16
+   "record": "One loss and a draw",
+   "made": 60,
+   "of": 81,
+   "rate": 74
   },
   {
-   "swiss_rounds": 8,
-   "record": "6-1-1",
-   "made": 48,
-   "of": 69
-  },
-  {
-   "swiss_rounds": 8,
-   "record": "6-2-0",
-   "made": 0,
-   "of": 147
-  },
-  {
-   "swiss_rounds": 9,
-   "record": "7-0-2",
-   "made": 3,
-   "of": 3
-  },
-  {
-   "swiss_rounds": 9,
-   "record": "7-1-1",
-   "made": 12,
-   "of": 12
-  },
-  {
-   "swiss_rounds": 9,
-   "record": "7-2-0",
+   "record": "Two losses",
    "made": 1,
-   "of": 22
+   "of": 169,
+   "rate": 1
+  }
+ ],
+ "top_8_chances_by_round": [
+  {
+   "round": 1,
+   "unbeaten": {
+    "made": 92,
+    "of": 1192,
+    "rate": 8
+   },
+   "one_loss": {
+    "made": 9,
+    "of": 1181,
+    "rate": 1
+   }
   },
   {
-   "swiss_rounds": 9,
-   "record": "6-2-1",
-   "made": 0,
-   "of": 8
+   "round": 2,
+   "unbeaten": {
+    "made": 79,
+    "of": 580,
+    "rate": 14
+   },
+   "one_loss": {
+    "made": 20,
+    "of": 1140,
+    "rate": 2
+   }
+  },
+  {
+   "round": 3,
+   "unbeaten": {
+    "made": 68,
+    "of": 284,
+    "rate": 24
+   },
+   "one_loss": {
+    "made": 30,
+    "of": 835,
+    "rate": 4
+   }
+  },
+  {
+   "round": 4,
+   "unbeaten": {
+    "made": 49,
+    "of": 135,
+    "rate": 36
+   },
+   "one_loss": {
+    "made": 47,
+    "of": 549,
+    "rate": 9
+   }
+  },
+  {
+   "round": 5,
+   "unbeaten": {
+    "made": 32,
+    "of": 64,
+    "rate": 50
+   },
+   "one_loss": {
+    "made": 61,
+    "of": 340,
+    "rate": 18
+   }
+  },
+  {
+   "round": 6,
+   "unbeaten": {
+    "made": 24,
+    "of": 30,
+    "rate": 80
+   },
+   "one_loss": {
+    "made": 68,
+    "of": 197,
+    "rate": 35
+   }
+  },
+  {
+   "round": 7,
+   "unbeaten": {
+    "made": 9,
+    "of": 9,
+    "rate": 100
+   },
+   "one_loss": {
+    "made": 69,
+    "of": 108,
+    "rate": 64
+   }
   }
  ],
  "top_8_rate_by_experience": [
