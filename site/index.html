@@ -172,9 +172,8 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
       const sheet = box.parentElement.getBoundingClientRect();
       const tables = document.getElementById("top-8-chances").closest(".scroll").getBoundingClientRect();
       const line = (y, name, yaxis) => ({
-        x: levels.map((level) => level.rcs), y, yaxis, mode: "lines+markers", line: { color: "#141413", width: 2 },
-        marker: { size: 8, color: "#141413" }, customdata: levels.map((level) => [level.entries, level.top_8s]),
-        hovertemplate: `RC %{x}: ${name} %{y}%<br>%{customdata[0]} Players, %{customdata[1]} Top 8s<extra></extra>`,
+        x: levels.map((level) => level.rcs), y, yaxis, name, mode: "lines+markers", line: { color: "#141413", width: 2 },
+        marker: { size: 8, color: "#141413" }, hoverinfo: "none",
       });
       drawPlot("by-experience", [
         line(levels.map((level) => level.win_rate), "Win rate", "y"),
@@ -183,7 +182,10 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
         // The sheet's own padding and border come off the height it is given.
         height: beside.matches ? tables.bottom - sheet.top - (sheet.height - box.getBoundingClientRect().height) : 424,
         showlegend: false, margin: { t: 12, r: 12, b: 48, l: 56 },
-        xaxis: { title: { text: "RCs played" }, type: "category", anchor: "y2" },
+        // Under the pointer: a line down through the two points of one RC played. The page writes their label.
+        hovermode: "x", hoversubplots: "axis",
+        xaxis: { title: { text: "RCs played" }, type: "category", anchor: "y2", showspikes: true, spikemode: "across", spikethickness: 1,
+          spikecolor: "#9C9A92", spikedash: "solid" },
         yaxis: { title: { text: "Win rate (%)" }, dtick: 5, domain: [0.54, 1] },
         yaxis2: { title: { text: "Top 8 rate (%)" }, dtick: 2, rangemode: "tozero", domain: [0, 0.46] },
         shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, yref: "y", y0: 50, y1: 50, line: { color: "#9C9A92", width: 1, dash: "dash" } }],
@@ -191,6 +193,24 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
     }
     plot();
     beside.addEventListener("change", plot);
+
+    // The plot's pointer label: the RC played, then its two rates, by the pointer as every pointer label on the site is.
+    const rates = el("div", { className: "tip rates", hidden: true });
+    document.body.append(rates);
+    const place = (event) => {
+      rates.style.left = `${Math.min(event.clientX + 12, innerWidth - rates.offsetWidth - 8)}px`;
+      rates.style.top = `${event.clientY + 16}px`;
+    };
+    box.on("plotly_hover", (hover) => {
+      const level = levels[hover.points[0].pointNumber];
+      const nth = level.rcs === "10+" ? "10th RC or later" : `${level.rcs}${["th", "st", "nd", "rd"][level.rcs] ?? "th"} RC`;
+      rates.replaceChildren(el("strong", { textContent: nth }), el("span", { textContent: "Win rate" }),
+        el("b", { textContent: `${level.win_rate}%` }), el("span", { textContent: "Top 8 rate" }), el("b", { textContent: `${level.rate}%` }));
+      rates.hidden = false;
+      place(hover.event);
+    });
+    box.on("plotly_unhover", () => { rates.hidden = true; });
+    box.addEventListener("mousemove", place);
   });
 </script>
 </body>

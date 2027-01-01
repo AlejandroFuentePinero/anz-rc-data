@@ -67,7 +67,7 @@ Match wins over wins plus losses (66-31-3 is 68%), a Bye counted as a win: every
 _Avoid_: Match win percentage, MWP
 
 **Top 8 rate**:
-Top 8s over RCs played: a Player's own (3 of 7), or every Entry's at one RC played (14 of 755 at a first RC). The Overview's plot of it by Experience names that count **Players** under the pointer: a Player counts once for each RC they played, so the 10+ row counts a Player once for each RC from their 10th. It counts every Player who played an RC, not only those in its final standings, so an RC whose final standings miss a Player counts one more than its Field Size.
+Top 8s over RCs played: a Player's own (3 of 7), or every Entry's at one RC played (14 of 755 at a first RC). In the Overview's plot of it by Experience a Player counts once for each RC they played, so the 10+ point counts a Player once for each RC from their 10th. It counts every Player who played an RC, not only those in its final standings, so an RC whose final standings miss a Player counts one more than its Field Size.
 
 **Entry**:
 One Player at one RC. A Player at two RCs is two Entries.

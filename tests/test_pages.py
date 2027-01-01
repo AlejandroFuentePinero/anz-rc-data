@@ -273,6 +273,33 @@ def test_the_plot_fills_the_height_of_the_two_tables_beside_it_and_played_every_
     assert laid_out["every"][0] > laid_out["chances"][1]
 
 
+# What the plot shows under the pointer, held over the fifth RC played in the Top 8 rate's row: the label's lines,
+# and how many spike lines are drawn.
+PLOT_HOVER = """
+  const plot = doc.getElementById("by-experience");
+  const point = plot.querySelectorAll(".point")[14];
+  if (!point) return null;
+  const label = doc.querySelector(".tip.rates:not([hidden])");
+  if (label) return { label: [...label.children].map((part) => part.textContent), spikes: plot.querySelectorAll(".hoverlayer .spikeline").length,
+    own: plot.querySelectorAll(".hoverlayer .hovertext, .hoverlayer .legend").length };
+  point.scrollIntoView({ block: "center" });
+  const at = point.getBoundingClientRect();
+  const where = { clientX: at.left + at.width / 2, clientY: at.top + at.height / 2 + 30, bubbles: true, view: doc.defaultView };
+  doc.elementFromPoint(where.clientX, where.clientY).dispatchEvent(new (doc.defaultView.MouseEvent)("mousemove", where));
+  return null;
+"""
+
+
+def test_the_plot_reads_both_rates_of_an_rc_played_in_one_label_under_the_pointer(measured):
+    fifth = COMMUNITY["top_8_rate_by_experience"][4]
+
+    shown = measured("index.html", 1400, PLOT_HOVER)
+
+    assert shown["label"] == ["5th RC", "Win rate", f"{fifth['win_rate']:g}%", "Top 8 rate", f"{fifth['rate']:g}%"]
+    assert shown["spikes"] > 0
+    assert shown["own"] == 0  # the plot draws no label of its own, with its line-and-dot swatches
+
+
 def test_the_plot_and_the_tables_under_rc_history_stack_on_a_narrow_screen(measured):
     laid_out = measured("index.html", 1000, UNDER_RC_HISTORY)
 
