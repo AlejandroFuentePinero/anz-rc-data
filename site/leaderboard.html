@@ -41,7 +41,7 @@
 </table>
 </div>
 <!-- The cutoff is ratings.CUTOFF in the build. -->
-<p class="note">You must have played at least 3 RCs to be ranked, and 3 in a Format to be ranked in it. <span id="ranked"></span></p>
+<p class="note">You must have played at least 3 RCs to be ranked, and 3 in a Format to be ranked in it.</p>
 </section>
 </main>
 <footer class="site"><p><span>Contact: <a href="mailto:alejandrofuentepinero@gmail.com">alejandrofuentepinero@gmail.com</a></span> · <span>Discord: alejandrofp92</span> · <span>Ratings follow the <a href="https://mtgeloproject.net/">MTG Elo Project</a></span> · <span>Also by me: <a href="https://www.7phgraph.com/">7PH Graph</a></span></p></footer>
@@ -94,7 +94,6 @@ function fromHash() {
 function show() {
   const { view, place } = fromHash();
   const board = boards[view];
-  document.getElementById("ranked").textContent = `${board.ranked} Players are ranked in ${viewName(view)}.`;
   document.title = view === "Global" ? "Leaderboard" : `${view} Leaderboard`;
 
   const formats = document.getElementById("formats");

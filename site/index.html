@@ -47,7 +47,6 @@
   <tbody id="records"></tbody>
 </table>
 </div>
-<p class="note" id="records-note"></p>
 </section>
 </div>
 
@@ -60,8 +59,6 @@
   <tbody id="top-8-rate"></tbody>
 </table>
 </div>
-<p class="note" id="first-rc-note"></p>
-<p class="note">The 10+ row counts a Player once for each RC from their 10th.</p>
 </section>
 <section class="panel">
 <h2>Played every RC</h2>
@@ -111,16 +108,7 @@ Promise.all([fetch("data/rcs.json"), fetch("data/community.json")])
       return span;
     }));
 
-    // The note's counts, from the bundle.
-    const made = (record) => {
-      const { made: n, of } = community.made_top_8_at_8_rounds[record];
-      return n ? `made Top 8 ${n} times out of ${of}` : "never did";
-    };
-    document.getElementById("records-note").textContent =
-      `Swiss records, a Bye counted as a win. Across the 8-round RCs, 6-1-1 ${made("6-1-1")} and 6-2-0 ${made("6-2-0")}.`;
-
     // Across every RC: the Top 8 rate at each RC played, and the Players at every RC. The Format filter leaves these.
-    document.getElementById("first-rc-note").textContent = `RC Cycle ${rcs[0].cycle} left out: everyone there was at their first RC.`;
     for (const level of community.top_8_rate_by_experience) {
       addRow(document.getElementById("top-8-rate"), [[level.rcs, "num"], [level.entries, "num"], [level.top_8s, "num"],
         [`${level.rate}%`, "num"], [`×${level.vs_first.toFixed(1)}`, "num"]]);

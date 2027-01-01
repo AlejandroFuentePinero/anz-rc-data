@@ -27,7 +27,6 @@ CHROME = shutil.which("google-chrome") or shutil.which("chromium") or next(
 pytestmark = pytest.mark.skipif(CHROME is None, reason="needs Chrome to render the pages")
 
 FOOTER = "Contact: alejandrofuentepinero@gmail.com · Discord: alejandrofp92 · Ratings follow the MTG Elo Project · Also by me: 7PH Graph"
-WIN_RATE_NOTE = "Win rate is wins over wins plus losses, a Bye counted as a win; draws count in W-L-D but not in the rate."
 
 
 @pytest.fixture(scope="module")
@@ -164,15 +163,14 @@ def test_the_overview_reads_its_four_tables_to_the_pick_with_no_plots(rendered):
     assert len(records) == len(RCS)
     assert records[0] == "1 8 7-0-1 6-1-1 5 of 5"
     assert records[-1] == "13 9 7-0-2 7-2-0 1 of 12"
-    assert ("Swiss records, a Bye counted as a win. Across the 8-round RCs, 6-1-1 made Top 8 48 times out of 69 and "
-            "6-2-0 never did.") in seen
+    assert "Swiss records" not in seen
 
     assert headers(dom, 'id="experience-rates"') == ["RCs played", "Players", "Top 8s", "Top 8 rate", "Against a first RC"]
     rates = rows(dom, "top-8-rate")
     assert [row.split()[0] for row in rates] == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"]
     assert rates[0] == "1 755 14 1.9% ×1.0"
-    assert "RC Cycle 1 left out: everyone there was at their first RC." in seen
-    assert "The 10+ row counts a Player once for each RC from their 10th." in seen
+    assert "left out" not in seen
+    assert "The 10+ row counts" not in seen
 
     assert headers(dom, 'id="every-rc"') == ["Player", "ANZ Rank", "Rating", "W-L-D", "Win rate", "Top 8s", "Best Finish"]
     every = rows(dom, "every-rc-rows")
@@ -275,12 +273,11 @@ def test_what_it_takes_to_make_top_8_starts_level_with_rc_history_beside_it_and_
     assert stacked["top-8-records"][1] == stacked["experience-rates"][1]
 
 
-def test_the_leaderboard_says_how_many_players_are_ranked_in_its_view(rendered):
+def test_the_leaderboard_shows_the_top_50_of_its_view(rendered):
     everyone, standard = rendered("leaderboard.html"), rendered("leaderboard.html#Standard")
 
-    ranked = f"{BUNDLE['Global']['ranked']} Players are ranked in All."
-    assert f"You must have played at least 3 RCs to be ranked, and 3 in a Format to be ranked in it. {ranked}" in text(everyone)
-    assert f"{BUNDLE['Standard']['ranked']} Players are ranked in Standard." in text(standard)
+    assert "You must have played at least 3 RCs to be ranked, and 3 in a Format to be ranked in it." in text(everyone)
+    assert "Players are ranked in" not in text(everyone) + text(standard)
     assert re.findall(r'<div class="formats"[^>]*>(.*?)</div>', everyone, flags=re.S)[0].count("Global") == 0
     # The top row as the bundle holds it, its whole Ratings shown as they are.
     top = BUNDLE["Global"]["players"][0]
@@ -333,8 +330,7 @@ def test_the_player_card_heads_its_name_with_the_anz_rank_and_reads_its_tables_t
     history = re.search(r'<tbody id="rcs">.*?</tbody>', dom, flags=re.S).group(0)
     assert re.search(r"<td[^>]*>1500 → \d+</td>", history)  # the first RC starts at 1500
     assert re.findall(r'<td class="num"><a href="top8\.html#(\d+)">\1</a></td>', history) == [str(rc["cycle"]) for rc in card["rcs"]]
-    assert WIN_RATE_NOTE in text(section(dom, "summary-panel"))
-    assert WIN_RATE_NOTE in text(section(dom, "history-panel"))
+    assert "Win rate is" not in text(dom)
     assert f'<span class="whole">{every["record"]}</span>' in dom
 
 
@@ -360,7 +356,6 @@ def test_compare_players_heads_each_match_table_against_its_player_with_the_reco
     assert "playoff" not in seen
     assert "Each row's W-L-D against each column" not in text(dom)  # no matrix
     assert headers(compare, 'id="compared-summary-table"')[0] == "Player"
-    assert WIN_RATE_NOTE not in text(compare)  # the note under the Player's summary, right above, is not repeated
     box = re.search(r'<input[^>]*id="compare"[^>]*>', compare).group(0)
     assert 'placeholder="Compare with a Player"' in box and 'aria-label="Compare with a Player"' in box
     assert re.search(r'<label class="icon" for="compare"><svg aria-hidden="true"', compare)
