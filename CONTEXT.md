@@ -78,7 +78,7 @@ First place at an RC: the Winner Finish. "Win" alone always means a Match win.
 _Avoid_: Win, trophy, first place
 
 **Final**:
-Reaching an RC's final: a Winner or Runner-up Finish. The Player card and the Leaderboard count Finals rather than Titles.
+Reaching an RC's final: a Winner or Runner-up Finish. The Leaderboard counts Finals rather than Titles; the Player card shows neither, since its Best Finish already reads Winner or Runner-up.
 _Avoid_: Final appearance, top 2
 
 **Best Finish**:

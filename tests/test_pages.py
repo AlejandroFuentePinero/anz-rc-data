@@ -325,7 +325,9 @@ def test_the_player_card_heads_its_name_with_the_anz_rank_and_reads_its_tables_t
     # The Typical Finish read from the top: finishing above 85.2% of the field is finishing in its top 14.8%.
     top = f"{100 - every['typical_finish_above']:.1f}".removesuffix(".0")
     assert rows[0].startswith(f"All {every['rank']} {every['rcs']} ")
-    assert rows[0].endswith(f"{every['record']} {every['win_rate']['rate']:g}% {every['top_8s']} {every['finals']} {every['best_finish']} {top}%")
+    assert rows[0].endswith(f"{every['record']} {every['win_rate']['rate']:g}% {every['top_8s']} {every['best_finish']} {top}%")
+    # Finals has no column: Best Finish already reads Winner or Runner-up for every Player with one.
+    assert "Finals" not in headers(dom, 'id="card-summary"')
     assert headers(dom, 'id="rc-history"') == ["RC Cycle", "City and year", "Format", "Finish", "Deck", "W-L-D", "Win rate", "Rating"]
     history = re.search(r'<tbody id="rcs">.*?</tbody>', dom, flags=re.S).group(0)
     assert re.search(r"<td[^>]*>1500 → \d+</td>", history)  # the first RC starts at 1500

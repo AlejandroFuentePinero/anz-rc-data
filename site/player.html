@@ -35,7 +35,7 @@
 <section class="panel" id="summary-panel">
 <div class="scroll">
 <table id="card-summary">
-  <thead><tr><th></th><th class="num">ANZ Rank</th><th class="num">RCs</th><th class="num">Rating</th><th class="num">Peak Rating</th><th><span class="whole">W-L-D</span></th><th class="num">Win rate</th><th class="num">Top 8s</th><th class="num">Finals</th><th>Best Finish</th><th class="num">Typically finishes top</th></tr></thead>
+  <thead><tr><th></th><th class="num">ANZ Rank</th><th class="num">RCs</th><th class="num">Rating</th><th class="num">Peak Rating</th><th><span class="whole">W-L-D</span></th><th class="num">Win rate</th><th class="num">Top 8s</th><th>Best Finish</th><th class="num">Typically finishes top</th></tr></thead>
   <tbody id="summary"></tbody>
 </table>
 </div>
@@ -57,7 +57,7 @@
 <div id="compared" hidden>
 <div class="scroll">
 <table id="compared-summary-table">
-  <thead><tr><th>Player</th><th class="num">ANZ Rank</th><th class="num">RCs</th><th class="num">Rating</th><th class="num">Peak Rating</th><th><span class="whole">W-L-D</span></th><th class="num">Win rate</th><th class="num">Top 8s</th><th class="num">Finals</th><th>Best Finish</th><th class="num">Typically finishes top</th></tr></thead>
+  <thead><tr><th>Player</th><th class="num">ANZ Rank</th><th class="num">RCs</th><th class="num">Rating</th><th class="num">Peak Rating</th><th><span class="whole">W-L-D</span></th><th class="num">Win rate</th><th class="num">Top 8s</th><th>Best Finish</th><th class="num">Typically finishes top</th></tr></thead>
   <tbody id="compared-summary"></tbody>
 </table>
 </div>
@@ -293,7 +293,7 @@ function compare() {
 function summaryCells(s, r) {
   return [
     [s.rank ?? "", "num"], [s.rcs, "num"], [r.rating, "num"], [r.peak, "num"], [s.record],
-    [rate(s.win_rate), "num"], [s.top_8s, "num"], [s.finals, "num"], [s.best_finish],
+    [rate(s.win_rate), "num"], [s.top_8s, "num"], [s.best_finish],
     // The Typical Finish read from the top: finishing above 85.2% of the field is finishing in its top 14.8%.
     [s.typical_finish_above == null ? null : `${Number((100 - s.typical_finish_above).toFixed(1))}%`, "num"],
   ];
